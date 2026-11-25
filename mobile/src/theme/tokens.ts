@@ -140,6 +140,7 @@ export const size = {
     sm: 16,
     md: 20,
     lg: 28,
+    xl: 40,
   },
 } as const;
 
