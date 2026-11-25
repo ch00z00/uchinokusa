@@ -35,6 +35,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
             : t('plants.list.noTask')
       }
       navigates
+      card
       onPress={() => router.push({ pathname: '/plants/[id]', params: { id: plant.id } })}
     />
   );

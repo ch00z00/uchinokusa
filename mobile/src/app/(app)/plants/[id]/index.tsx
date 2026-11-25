@@ -138,7 +138,16 @@ function Overview({ householdId, plant, canEdit }: { householdId: string; plant:
           <ArchivedNotice householdId={householdId} plant={plant} canEdit={canEdit} />
         </View>
       )}
-      <View>
+      {/* 植物の情報は、1つの角丸の枠にまとめる（一覧のカードとそろえる。19.4） */}
+      <View
+        style={{
+          marginHorizontal: theme.space.lg,
+          borderRadius: theme.radius.lg,
+          borderWidth: theme.borderWidth.hairline,
+          borderColor: theme.color.border.subtle,
+          overflow: 'hidden',
+        }}
+      >
         <ListRow title={t('plantDetail.species')} detail={species ?? t('plantDetail.unset')} />
         <ListRow title={t('plantDetail.location')} detail={locationName ?? t('plants.list.locationUnset')} />
         <ListRow
@@ -158,7 +167,7 @@ function Overview({ householdId, plant, canEdit }: { householdId: string; plant:
         ) : !tasks.data ? (
           <ActivityIndicator color={theme.color.text.secondary} />
         ) : (
-          <View>
+          <View style={{ gap: theme.space.sm }}>
             {tasks.data.length === 0 && (
               <AppText color="secondary" style={{ paddingHorizontal: theme.space.lg, paddingBottom: theme.space.md }}>
                 {t(canAddTask ? 'tasks.list.emptyEditor' : 'tasks.list.empty')}
@@ -187,6 +196,7 @@ function Overview({ householdId, plant, canEdit }: { householdId: string; plant:
               <ListRow
                 title={t('tasks.list.add')}
                 accent
+                card
                 onPress={() => router.push({ pathname: '/plants/[id]/tasks/new', params: { id: plant.id } })}
               />
             )}

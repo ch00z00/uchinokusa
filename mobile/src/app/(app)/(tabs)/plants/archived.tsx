@@ -40,6 +40,7 @@ export default function ArchivedPlantsScreen() {
       contentInsetAdjustmentBehavior="automatic"
       data={plants.data ?? []}
       keyExtractor={(plant) => plant.id}
+      contentContainerStyle={{ gap: theme.space.sm, paddingBottom: theme.space.lg }}
       renderItem={({ item }) => (
         <PlantListItem
           plant={item}

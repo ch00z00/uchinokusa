@@ -1,15 +1,16 @@
 import { router } from 'expo-router';
 import { useEffect, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { FilterChips } from '@/components/FilterChips';
-import { ListRow } from '@/components/ListRow';
+import { LastPerformedCard } from '@/components/LastPerformedCard';
+import { normalizeCareKind } from '@/features/task/careTask';
 import { taskTitle } from '@/features/task/taskText';
-import { formatDay } from '@/lib/formatDate';
+import { toDayString } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
 import { flattenRecords, historyFilters, type HistoryFilter } from './careRecord';
@@ -35,6 +36,7 @@ export function HistorySection({ plantId, canEdit, endReachedRef }: Props) {
   const { t } = useTranslation();
   const theme = useTheme();
   const [filter, setFilter] = useState<HistoryFilter>('all');
+  const today = toDayString(new Date());
   const records = useRecords(plantId, filter);
   const list = flattenRecords(records.data?.pages);
   // 最終実施日は、絞り込みにかかわらずすべての種類が返る（API の決まり）
@@ -53,19 +55,26 @@ export function HistorySection({ plantId, canEdit, endReachedRef }: Props) {
   return (
     <>
       {lastPerformed.length > 0 && (
+        // 作業の種類ごとの最後にした日（19.3）。周期の違う作業を、スクロールせずに見比べられるように、横に並べる
         <View style={{ gap: theme.space.sm }}>
           <AppText variant="headline" style={{ paddingHorizontal: theme.space.lg }}>
             {t('history.lastPerformed')}
           </AppText>
-          <View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: theme.space.lg, gap: theme.space.sm }}
+          >
             {lastPerformed.map((last) => (
-              <ListRow
+              <LastPerformedCard
                 key={`${last.kind}-${last.customName ?? ''}`}
+                kind={normalizeCareKind(last.kind)}
                 title={taskTitle(last, t)}
-                detail={formatDay(last.performedOn)}
+                performedOn={last.performedOn}
+                today={today}
               />
             ))}
-          </View>
+          </ScrollView>
         </View>
       )}
       <View style={{ gap: theme.space.sm }}>
@@ -93,7 +102,7 @@ export function HistorySection({ plantId, canEdit, endReachedRef }: Props) {
             {t(filter === 'all' ? 'history.empty' : 'history.emptyFiltered')}
           </AppText>
         ) : (
-          <View>
+          <View style={{ gap: theme.space.sm }}>
             {list.map((record) => (
               <RecordListItem
                 key={record.id}

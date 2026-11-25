@@ -30,13 +30,21 @@ export type ListRowProps = {
   onPress?: () => void;
   disabled?: boolean;
   accessibilityHint?: string;
-  /** 行ごと目立たせる（期限切れのタスクなど）。地を accent/subtle にし、左に status/overdue の帯を付ける。色だけに頼らず、言葉（バッジなど）もいっしょに出す */
+  /**
+   * 項目ごとの角丸のカードにする（植物の一覧・タスク・履歴・メモなど、ものを並べる一覧。19.4）。
+   * 左右に space/lg の余白をとり、角丸 radius/lg、border/subtle の枠で囲む。並べる側で、カードの間を space/sm 空ける
+   */
+  card?: boolean;
+  /**
+   * 項目ごと目立たせる（期限切れのタスクなど）。地を accent/subtle にし、行なら左に status/overdue の帯を、
+   * カードなら枠そのものを status/overdue の太い線にする。色だけに頼らず、言葉（バッジなど）もいっしょに出す
+   */
   emphasized?: boolean;
 };
 
 /**
  * 一覧の項目（アプリの層。foundations.md の 5章）。設定の項目、世帯・メンバーの一覧、選択肢の一覧で使う。
- * 高さは 44pt 以上、背景は color/bg/surface、下に区切り線
+ * 高さは 44pt 以上、背景は color/bg/surface、下に区切り線。card なら、項目ごとの角丸のカード
  */
 export function ListRow({
   title,
@@ -53,9 +61,18 @@ export function ListRow({
   onPress,
   disabled,
   accessibilityHint,
+  card,
   emphasized,
 }: ListRowProps) {
   const theme = useTheme();
+  // 枠・帯の太さ。そのぶん内側を狭めて、中身の位置をほかの項目とそろえる
+  const edge = card
+    ? emphasized
+      ? theme.borderWidth.thick
+      : theme.borderWidth.hairline
+    : emphasized
+      ? theme.borderWidth.emphasis
+      : 0;
   return (
     <Pressable
       // 押せない項目（右端のボタンで操作する項目など）は、読み上げでボタンと伝えない
@@ -68,21 +85,29 @@ export function ListRow({
         styles.row,
         {
           minHeight: theme.size.tapMin,
-          paddingHorizontal: theme.space.lg,
-          // 左の帯のぶん内側を狭め、アイコンと文字の位置をほかの行とそろえる
-          paddingLeft: theme.space.lg - (emphasized ? theme.borderWidth.emphasis : 0),
-          paddingVertical: theme.space.md,
+          paddingHorizontal: theme.space.lg - (card ? edge : 0),
+          paddingLeft: theme.space.lg - edge,
+          paddingVertical: theme.space.md - (card ? edge : 0),
           gap: theme.space.sm,
           backgroundColor: pressed
             ? theme.color.bg.subtle
             : emphasized
               ? theme.color.accent.subtle
               : theme.color.bg.surface,
-          borderLeftWidth: emphasized ? theme.borderWidth.emphasis : 0,
-          borderLeftColor: theme.color.status.overdue,
-          borderBottomColor: theme.color.border.subtle,
-          borderBottomWidth: theme.borderWidth.hairline,
         },
+        card
+          ? {
+              marginHorizontal: theme.space.lg,
+              borderRadius: theme.radius.lg,
+              borderWidth: edge,
+              borderColor: emphasized ? theme.color.status.overdue : theme.color.border.subtle,
+            }
+          : {
+              borderLeftWidth: edge,
+              borderLeftColor: theme.color.status.overdue,
+              borderBottomColor: theme.color.border.subtle,
+              borderBottomWidth: theme.borderWidth.hairline,
+            },
         disabled && styles.dimmed,
       ]}
     >

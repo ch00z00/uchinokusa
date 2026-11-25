@@ -46,11 +46,12 @@ export function NotesSection({ plantId, role, endReachedRef }: Props) {
   }, [endReachedRef, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return (
-    <View>
+    <View style={{ gap: theme.space.sm }}>
       {canWrite && (
         <ListRow
           title={t('notes.add')}
           accent
+          card
           onPress={() => router.push({ pathname: '/plants/[id]/notes/new', params: { id: plantId } })}
         />
       )}

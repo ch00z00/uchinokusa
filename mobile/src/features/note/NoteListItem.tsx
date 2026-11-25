@@ -25,5 +25,5 @@ export function NoteListItem({ note, onPress }: Props) {
   ]
     .filter(Boolean)
     .join(t('tasks.list.separator'));
-  return <ListRow title={note.body} subtitle={meta} navigates={onPress !== undefined} onPress={onPress} />;
+  return <ListRow title={note.body} subtitle={meta} navigates={onPress !== undefined} onPress={onPress} card />;
 }

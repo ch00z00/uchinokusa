@@ -647,6 +647,10 @@
       "confirmMessage": "削除した記録は元に戻せません",
       "confirm": "削除",
       "done": "記録を削除しました"
+    },
+    "ago": {
+      "today": "今日",
+      "days": "{{count}}日前"
     }
   },
   "notes": {

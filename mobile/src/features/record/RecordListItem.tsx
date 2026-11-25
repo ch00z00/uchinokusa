@@ -47,6 +47,7 @@ export function RecordListItem({ record, onPress }: Props) {
       subtitle={lines.filter(Boolean).join('\n')}
       navigates={onPress !== undefined}
       onPress={onPress}
+      card
     />
   );
 }

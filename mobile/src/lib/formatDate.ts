@@ -44,3 +44,12 @@ export function formatDayWithYear(date: string): string {
 export function formatTime(iso: string): string {
   return new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 }
+
+/** 2つの API の日付（`YYYY-MM-DD`）の日数の差（to − from）。端末のタイムゾーンや夏時間に左右されないよう、UTC の日で数える */
+export function daysBetween(from: string, to: string): number {
+  const day = (date: string) => {
+    const [y, m, d] = date.split('-').map(Number);
+    return Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1) / 86_400_000;
+  };
+  return day(to) - day(from);
+}

@@ -97,6 +97,8 @@ function Plants({ household }: { household: Household }) {
         keyboardDismissMode="on-drag"
         data={visible}
         keyExtractor={(plant) => plant.id}
+        // 植物は1件ずつのカード（19.4）。カードの間を空ける
+        contentContainerStyle={{ gap: theme.space.sm, paddingBottom: theme.space.lg }}
         renderItem={({ item }) => (
           <PlantListItem plant={item} locationName={item.locationId ? locationNames.get(item.locationId) : undefined} />
         )}
@@ -119,10 +121,11 @@ function Plants({ household }: { household: Household }) {
         // アーカイブした植物があるときだけ出す。検索・絞り込みの結果には混ぜない（2026-11-21 に決定）
         ListFooterComponent={
           !narrowed && plants.data && archived.data && archived.data.length > 0 ? (
-            <View style={{ marginTop: theme.space['2xl'] }}>
+            <View style={{ marginTop: theme.space.xl }}>
               <ListRow
                 title={t('plants.list.archivedEntry')}
                 detail={String(archived.data.length)}
+                card
                 navigates
                 onPress={() => router.push('/plants/archived')}
               />

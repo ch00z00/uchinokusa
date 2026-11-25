@@ -53,6 +53,7 @@ export function TaskListItem({ task, caution, onPress, overdueDays = 0 }: Props)
         ) : undefined
       }
       emphasized={overdueDays > 0}
+      card
       subtitle={task.conditionText ? `${summary}\n${task.conditionText}` : summary}
       footer={
         caution ? (

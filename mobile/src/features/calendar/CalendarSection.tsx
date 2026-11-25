@@ -255,7 +255,7 @@ function DayDetail({
           {t('calendar.dayEmpty')}
         </AppText>
       ) : (
-        <View>
+        <View style={{ gap: theme.space.sm }}>
           {detail.records.map((record) => (
             <RecordListItem
               key={record.id}
@@ -277,6 +277,7 @@ function DayDetail({
               leading={<CareKindIcon kind={normalizeCareKind(plan.kind)} size="lg" />}
               title={taskTitle(plan, t)}
               subtitle={t(plan.projected ? 'calendar.projected' : 'calendar.planned')}
+              card
             />
           ))}
           {detail.notes.map((note) => (
