@@ -14,6 +14,7 @@ import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProv
 import type { Household } from '@/features/household/useHouseholds';
 import { useLocations } from '@/features/location/useLocations';
 import { filterPlantsByLocation, sortPlantsByNextDue, type LocationFilter } from '@/features/plant/plantList';
+import { plantGridColumns, padGrid } from '@/features/plant/plantGrid';
 import { PlantListItem } from '@/features/plant/PlantListItem';
 import { useArchivedPlants, usePlants } from '@/features/plant/usePlants';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
@@ -95,13 +96,22 @@ function Plants({ household }: { household: Household }) {
       <FlatList
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
-        data={visible}
-        keyExtractor={(plant) => plant.id}
-        // 植物は1件ずつのカード（19.4）。カードの間を空ける
+        // 植物は正方形のカードを2列のグリッドで並べる（19.4）。奇数のときは、最後のカードが広がらないよう空きで埋める
+        data={padGrid(visible, plantGridColumns)}
+        numColumns={plantGridColumns}
+        keyExtractor={(plant, index) => plant?.id ?? `empty-${index}`}
+        columnWrapperStyle={{ gap: theme.space.sm, paddingHorizontal: theme.space.lg }}
         contentContainerStyle={{ gap: theme.space.sm, paddingBottom: theme.space.lg }}
-        renderItem={({ item }) => (
-          <PlantListItem plant={item} locationName={item.locationId ? locationNames.get(item.locationId) : undefined} />
-        )}
+        renderItem={({ item }) =>
+          item ? (
+            <PlantListItem
+              plant={item}
+              locationName={item.locationId ? locationNames.get(item.locationId) : undefined}
+            />
+          ) : (
+            <View style={{ flex: 1 }} />
+          )
+        }
         // 置き場所が1つもなければ、絞り込みを出さない
         ListHeaderComponent={
           locations.data && locations.data.length > 0 ? (

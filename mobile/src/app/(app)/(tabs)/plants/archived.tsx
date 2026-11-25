@@ -6,6 +6,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import { useLocations } from '@/features/location/useLocations';
+import { plantGridColumns, padGrid } from '@/features/plant/plantGrid';
 import { PlantListItem } from '@/features/plant/PlantListItem';
 import { useArchivedPlants } from '@/features/plant/usePlants';
 import { useTheme } from '@/theme';
@@ -38,16 +39,23 @@ export default function ArchivedPlantsScreen() {
   return (
     <FlatList
       contentInsetAdjustmentBehavior="automatic"
-      data={plants.data ?? []}
-      keyExtractor={(plant) => plant.id}
+      // 植物の一覧（PLANT-01）と同じく、正方形のカードの2列のグリッド（19.4）
+      data={padGrid(plants.data ?? [], plantGridColumns)}
+      numColumns={plantGridColumns}
+      keyExtractor={(plant, index) => plant?.id ?? `empty-${index}`}
+      columnWrapperStyle={{ gap: theme.space.sm, paddingHorizontal: theme.space.lg }}
       contentContainerStyle={{ gap: theme.space.sm, paddingBottom: theme.space.lg }}
-      renderItem={({ item }) => (
-        <PlantListItem
-          plant={item}
-          locationName={item.locationId ? locationNames.get(item.locationId) : undefined}
-          archived
-        />
-      )}
+      renderItem={({ item }) =>
+        item ? (
+          <PlantListItem
+            plant={item}
+            locationName={item.locationId ? locationNames.get(item.locationId) : undefined}
+            archived
+          />
+        ) : (
+          <View style={{ flex: 1 }} />
+        )
+      }
       ListHeaderComponent={
         plants.data && plants.data.length > 0 ? (
           <AppText variant="footnote" color="secondary" style={{ padding: theme.space.lg }}>
