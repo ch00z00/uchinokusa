@@ -21,16 +21,12 @@ type Props = {
   archived?: boolean;
 };
 
-/**
- * 次の予定の作業。API に作業の種類が足されたら（HANDOFF-mobile.md のバックエンドへの依頼3）、`Plant` の
- * `nextDueKind`・`nextDueCustomName` から作る。それまでは日付だけ
- */
+/** 次の予定の作業（`nextDueOn` と同じタスクの作業の種類と作業名。バックエンドへの依頼3で足された） */
 function nextCare(plant: Plant): { kind?: CareKind; customName?: string; date: string } | undefined {
   if (!plant.nextDueOn) return undefined;
-  const extra = plant as Plant & { nextDueKind?: string; nextDueCustomName?: string };
   return {
-    kind: extra.nextDueKind ? normalizeCareKind(extra.nextDueKind) : undefined,
-    customName: extra.nextDueCustomName,
+    kind: plant.nextDueKind ? normalizeCareKind(plant.nextDueKind) : undefined,
+    customName: plant.nextDueCustomName,
     date: plant.nextDueOn,
   };
 }
@@ -91,7 +87,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
           {next.kind ? (
             <CareKindIcon kind={next.kind} size="md" />
           ) : (
-            // 作業の種類が API に届くまでは、カレンダーのアイコン
+            // 作業の種類がない（古いサーバー）ときは、カレンダーのアイコン
             <SymbolView
               name={{ ios: 'calendar', android: 'calendar_month' }}
               size={theme.size.icon.md}
