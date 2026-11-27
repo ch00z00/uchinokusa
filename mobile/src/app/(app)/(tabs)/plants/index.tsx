@@ -7,7 +7,7 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { FilterChips } from '@/components/FilterChips';
-import { headerRightTextButton } from '@/components/HeaderTextButton';
+import { headerRightIconButton } from '@/components/HeaderIconButton';
 import { ListRow } from '@/components/ListRow';
 import { can } from '@/features/household/permissions';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
@@ -89,7 +89,12 @@ function Plants({ household }: { household: Household }) {
           },
           // 登録（PLANT-02）は編集者以上
           ...(canEdit
-            ? headerRightTextButton({ title: t('plants.create.open'), onPress: () => router.push('/plants/new') })
+            ? headerRightIconButton({
+                label: t('plants.create.open'),
+                symbol: { ios: 'plus', android: 'add' },
+                tintColor: theme.color.accent.default,
+                onPress: () => router.push('/plants/new'),
+              })
             : {}),
         }}
       />
