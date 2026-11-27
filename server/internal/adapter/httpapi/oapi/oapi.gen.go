@@ -1186,6 +1186,12 @@ type Plant struct {
 	LocationId *openapi_types.UUID `json:"locationId,omitempty"`
 	Name       string              `json:"name"`
 
+	// NextDueCustomName `nextDueOn` のタスクの作業名（`nextDueKind` が `other` のときだけ）
+	NextDueCustomName *string `json:"nextDueCustomName,omitempty"`
+
+	// NextDueKind `nextDueOn` のタスクの作業の種類。同じ日に複数あれば、先に作ったタスクのもの。`nextDueOn` がなければ項目がない
+	NextDueKind *CareKind `json:"nextDueKind,omitempty"`
+
 	// NextDueOn 有効なタスク（一時停止・削除したものを除く）のうち、いちばん近い次回予定日（要件5-4）。タスクがなければ項目がない
 	//
 	// Examples: 2026-10-26

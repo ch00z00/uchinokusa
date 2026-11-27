@@ -44,12 +44,20 @@ func (f plantFixture) create(name string, p domain.PlantProfile) domain.Plant {
 	return plant
 }
 
-// addTask は、植物にタスクを作る。status が paused なら一時停止、deleted なら削除済みにする。
+// addTask は、植物に水やりのタスクを作る。status が paused なら一時停止、deleted なら削除済みにする。
 func (f plantFixture) addTask(plant uuid.UUID, nextDueOn, status string, deleted bool) {
 	f.t.Helper()
 	f.exec(`INSERT INTO care_tasks (household_id, plant_id, kind, interval_value, interval_unit, next_due_on, status, deleted_at)
 		SELECT household_id, id, 'watering', 7, 'day', $2, $3, CASE WHEN $4 THEN now() END FROM plants WHERE id = $1`,
 		plant, nextDueOn, status, deleted)
+}
+
+// addKindTask は、植物に、作業の種類と作業名を指定した有効なタスクを作る。customName が空なら作業名なし。
+func (f plantFixture) addKindTask(plant uuid.UUID, nextDueOn string, kind domain.CareKind, customName string) {
+	f.t.Helper()
+	f.exec(`INSERT INTO care_tasks (household_id, plant_id, kind, custom_name, interval_value, interval_unit, next_due_on)
+		SELECT household_id, id, $2, NULLIF($3, ''), 7, 'day', $4 FROM plants WHERE id = $1`,
+		plant, string(kind), customName, nextDueOn)
 }
 
 func namesOfPlants(list []domain.Plant) []string {
@@ -203,11 +211,45 @@ func TestPlantRepository_List(t *testing.T) {
 		for _, p := range got {
 			byID[p.ID] = p
 		}
-		if want := (civil.Date{Year: 2026, Month: 11, Day: 8}); byID[monstera.ID].NextDueOn != want {
-			t.Errorf("monstera next due = %v, want %v", byID[monstera.ID].NextDueOn, want)
+		if want := (civil.Date{Year: 2026, Month: 11, Day: 8}); byID[monstera.ID].NextDueOn != want || byID[monstera.ID].NextDueKind != domain.CareWatering {
+			t.Errorf("monstera next due = %v %q, want %v watering", byID[monstera.ID].NextDueOn, byID[monstera.ID].NextDueKind, want)
 		}
-		if !byID[pothos.ID].NextDueOn.IsZero() {
-			t.Errorf("pothos next due = %v, want zero (no tasks)", byID[pothos.ID].NextDueOn)
+		if p := byID[pothos.ID]; !p.NextDueOn.IsZero() || p.NextDueKind != "" || p.NextDueCustomName != "" {
+			t.Errorf("pothos next due = %v %q %q, want zero (no tasks)", p.NextDueOn, p.NextDueKind, p.NextDueCustomName)
+		}
+	})
+}
+
+func TestPlantRepository_NextDueKind(t *testing.T) {
+	t.Parallel()
+
+	t.Run("次のお手入れの作業の種類と作業名は、予定日がいちばん近いタスクのもの", func(t *testing.T) {
+		t.Parallel()
+		f := newPlantFixture(t)
+		p := f.create("モンステラ", domain.PlantProfile{})
+		f.addKindTask(p.ID, "2026-11-20", domain.CareFertilizing, "")
+		f.addKindTask(p.ID, "2026-11-12", domain.CareOther, "葉水")
+		got, err := f.repo.Get(f.ctx, f.home, p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := (civil.Date{Year: 2026, Month: 11, Day: 12}); got.NextDueOn != want || got.NextDueKind != domain.CareOther || got.NextDueCustomName != "葉水" {
+			t.Errorf("next due = %v %q %q, want %v other 葉水", got.NextDueOn, got.NextDueKind, got.NextDueCustomName, want)
+		}
+	})
+
+	t.Run("同じ日に複数あれば、先に作ったタスクのもの", func(t *testing.T) {
+		t.Parallel()
+		f := newPlantFixture(t)
+		p := f.create("ポトス", domain.PlantProfile{})
+		f.addKindTask(p.ID, "2026-11-12", domain.CarePruning, "")
+		f.addKindTask(p.ID, "2026-11-12", domain.CareWatering, "")
+		got, err := f.repo.List(f.ctx, f.home, domain.PlantFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].NextDueKind != domain.CarePruning {
+			t.Errorf("got = %+v, want pruning", got)
 		}
 	})
 }

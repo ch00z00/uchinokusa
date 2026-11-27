@@ -28,6 +28,7 @@ var testPlant = domain.Plant{
 	},
 	SpeciesName: "モンステラ",
 	NextDueOn:   civil.Date{Year: 2026, Month: 11, Day: 8},
+	NextDueKind: domain.CareWatering,
 	CreatedAt:   time.Date(2026, 11, 4, 9, 0, 0, 0, time.FixedZone("JST", 9*60*60)),
 }
 
@@ -38,12 +39,17 @@ type fakePlantService struct {
 	inputs   []domain.PlantInput
 	deleted  []uuid.UUID
 	archived []bool
+	// list は、一覧で返す植物である。nil なら testPlant だけを返す。
+	list []domain.Plant
 }
 
 func (f *fakePlantService) List(_ context.Context, _, householdID uuid.UUID, q app.PlantQuery) ([]domain.Plant, error) {
 	f.queries = append(f.queries, q)
 	if householdID != testHousehold.ID {
 		return nil, domain.ErrNotFound
+	}
+	if f.list != nil {
+		return f.list, nil
 	}
 	return []domain.Plant{testPlant}, nil
 }
@@ -112,7 +118,7 @@ func newPlantRouter(t *testing.T, plants *fakePlantService) http.Handler {
 
 // testPlantJSON は、testPlant のレスポンスである。
 const testPlantJSON = `{"acquiredOn":"2026-05-03","createdAt":"2026-11-04T00:00:00Z","id":"01920000-0000-7000-8000-0000000000d1",` +
-	`"locationId":"01920000-0000-7000-8000-0000000000c1","name":"リビングのモンステラ","nextDueOn":"2026-11-08",` +
+	`"locationId":"01920000-0000-7000-8000-0000000000c1","name":"リビングのモンステラ","nextDueKind":"watering","nextDueOn":"2026-11-08",` +
 	`"speciesId":"01920000-0000-7000-8000-0000000000a1","speciesName":"モンステラ"}`
 
 func TestListPlants(t *testing.T) {
@@ -131,6 +137,28 @@ func TestListPlants(t *testing.T) {
 		// 条件を送らなければ、アーカイブしていない植物のすべて
 		if len(plants.queries) != 1 || plants.queries[0] != (app.PlantQuery{}) {
 			t.Errorf("queries = %+v", plants.queries)
+		}
+	})
+
+	t.Run("次のお手入れの作業名は、作業の種類がその他のときだけ返し、予定のない植物には予定の項目がない", func(t *testing.T) {
+		t.Parallel()
+		other := domain.Plant{ID: testPlant.ID, PlantProfile: domain.PlantProfile{Name: "葉水の植物"}, CreatedAt: testPlant.CreatedAt,
+			NextDueOn: civil.Date{Year: 2026, Month: 11, Day: 9}, NextDueKind: domain.CareOther, NextDueCustomName: "葉水"}
+		watering := other
+		watering.Name, watering.NextDueKind, watering.NextDueCustomName = "水やりの植物", domain.CareWatering, "使わない作業名"
+		none := domain.Plant{ID: testPlant.ID, PlantProfile: domain.PlantProfile{Name: "予定なし"}, CreatedAt: testPlant.CreatedAt}
+		plants := &fakePlantService{list: []domain.Plant{other, watering, none}}
+		rec := serve(t, newPlantRouter(t, plants), http.MethodGet, "/v1/households/"+testHousehold.ID.String()+"/plants", "Bearer "+validToken, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d (%s)", rec.Code, rec.Body.String())
+		}
+		const head = `{"createdAt":"2026-11-04T00:00:00Z","id":"01920000-0000-7000-8000-0000000000d1",`
+		want := `{"plants":[` +
+			head + `"name":"葉水の植物","nextDueCustomName":"葉水","nextDueKind":"other","nextDueOn":"2026-11-09"},` +
+			head + `"name":"水やりの植物","nextDueKind":"watering","nextDueOn":"2026-11-09"},` +
+			head + `"name":"予定なし"}]}` + "\n"
+		if got := rec.Body.String(); got != want {
+			t.Errorf("body =\n%s\nwant\n%s", got, want)
 		}
 	})
 

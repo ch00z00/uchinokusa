@@ -116,6 +116,11 @@ func toPlant(p domain.Plant) oapi.Plant {
 	}
 	if !p.NextDueOn.IsZero() {
 		out.NextDueOn = &openapi_types.Date{Time: p.NextDueOn.In(time.UTC)}
+		kind := oapi.CareKind(p.NextDueKind)
+		out.NextDueKind = &kind
+		if p.NextDueKind == domain.CareOther {
+			out.NextDueCustomName = &p.NextDueCustomName
+		}
 	}
 	if p.ArchivedAt != nil {
 		at := p.ArchivedAt.UTC()

@@ -46,7 +46,7 @@ func (r *SuggestionRepository) Subject(ctx context.Context, plantID uuid.UUID) (
 	if err != nil {
 		return advisor.Subject{}, fmt.Errorf("get household: %w", err)
 	}
-	sub := advisor.Subject{Household: toDomainHousehold(household), Plant: toDomainPlant(plant.Plant, plant.SpeciesName, plant.NextDueOn)}
+	sub := advisor.Subject{Household: toDomainHousehold(household), Plant: toDomainPlant(plant)}
 
 	if plant.Plant.SpeciesID.Valid {
 		row, err := r.q.GetAdviceSpecies(ctx, plant.Plant.SpeciesID.UUID)

@@ -1806,6 +1806,13 @@ components:
         nextDueOn:
           description: 有効なタスク（一時停止・削除したものを除く）のうち、いちばん近い次回予定日（要件5-4）。タスクがなければ項目がない
           $ref: "#/components/schemas/Date"
+        nextDueKind:
+          description: |
+            `nextDueOn` のタスクの作業の種類。同じ日に複数あれば、先に作ったタスクのもの。`nextDueOn` がなければ項目がない
+          $ref: "#/components/schemas/CareKind"
+        nextDueCustomName:
+          description: "`nextDueOn` のタスクの作業名（`nextDueKind` が `other` のときだけ）"
+          type: string
         archivedAt:
           description: アーカイブした日時。アーカイブしていなければ項目がない
           $ref: "#/components/schemas/DateTime"

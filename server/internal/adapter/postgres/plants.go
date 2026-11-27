@@ -48,7 +48,8 @@ func (r *PlantRepository) List(ctx context.Context, householdID uuid.UUID, filte
 	}
 	out := make([]domain.Plant, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toDomainPlant(row.Plant, row.SpeciesName, row.NextDueOn))
+		// ListPlants と GetPlant は同じ項目を返すので、行の型を変換して使い回す
+		out = append(out, toDomainPlant(sqlcgen.GetPlantRow(row)))
 	}
 	return out, nil
 }
@@ -102,7 +103,7 @@ func getPlant(ctx context.Context, q *sqlcgen.Queries, householdID, id uuid.UUID
 	if err != nil {
 		return domain.Plant{}, fmt.Errorf("get plant: %w", err)
 	}
-	return toDomainPlant(row.Plant, row.SpeciesName, row.NextDueOn), nil
+	return toDomainPlant(row), nil
 }
 
 // Update は、世帯の植物を変更する。世帯の植物でなければ domain.ErrNotFound を返す。
@@ -186,7 +187,8 @@ func plantWriteError(op string, err error) error {
 	return fmt.Errorf("%s: %w", op, err)
 }
 
-func toDomainPlant(row sqlcgen.Plant, speciesName *string, nextDueOn pgtype.Date) domain.Plant {
+func toDomainPlant(r sqlcgen.GetPlantRow) domain.Plant {
+	row := r.Plant
 	return domain.Plant{
 		ID:          row.ID,
 		HouseholdID: row.HouseholdID,
@@ -196,10 +198,12 @@ func toDomainPlant(row sqlcgen.Plant, speciesName *string, nextDueOn pgtype.Date
 			LocationID: row.LocationID.UUID,
 			AcquiredOn: civilDate(row.AcquiredOn),
 		},
-		SpeciesName: emptyIfNull(speciesName),
-		NextDueOn:   civilDate(nextDueOn),
-		ArchivedAt:  row.ArchivedAt,
-		CreatedAt:   row.CreatedAt,
+		SpeciesName:       emptyIfNull(r.SpeciesName),
+		NextDueOn:         civilDate(r.NextDueOn),
+		NextDueKind:       domain.CareKind(emptyIfNull(r.NextDueKind)),
+		NextDueCustomName: emptyIfNull(r.NextDueCustomName),
+		ArchivedAt:        row.ArchivedAt,
+		CreatedAt:         row.CreatedAt,
 	}
 }
 

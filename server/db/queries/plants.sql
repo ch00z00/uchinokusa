@@ -1,11 +1,17 @@
 -- name: ListPlants :many
 -- pattern は '%検索語%'（検索語の % と _ はエスケープ済み）。検索しないときは '%'
--- next_due_on は、有効なタスク（一時停止・削除したものを除く）のいちばん近い次回予定日。タスクがなければ NULL
+-- next_task は、有効なタスク（一時停止・削除したものを除く）のうち、次回予定日がいちばん近いタスク（要件5-4）。
+-- 同じ日に複数あれば、先に作ったものにする。タスクがなければ next_due_on・next_due_kind・next_due_custom_name は NULL
 SELECT sqlc.embed(plants), species.name_ja AS species_name,
-  (SELECT min(care_tasks.next_due_on) FROM care_tasks
-    WHERE care_tasks.plant_id = plants.id AND care_tasks.status = 'active' AND care_tasks.deleted_at IS NULL)::date AS next_due_on
+  next_task.next_due_on, next_task.kind AS next_due_kind, next_task.custom_name AS next_due_custom_name
 FROM plants
 LEFT JOIN species ON species.id = plants.species_id
+LEFT JOIN care_tasks AS next_task ON next_task.id = (
+  SELECT care_tasks.id FROM care_tasks
+  WHERE care_tasks.plant_id = plants.id AND care_tasks.status = 'active' AND care_tasks.deleted_at IS NULL
+  ORDER BY care_tasks.next_due_on, care_tasks.created_at, care_tasks.id
+  LIMIT 1
+)
 WHERE plants.household_id = sqlc.arg(household_id)
   AND (plants.archived_at IS NOT NULL) = sqlc.arg(archived)::boolean
   AND (sqlc.narg(location_id)::uuid IS NULL OR plants.location_id = sqlc.narg(location_id)::uuid)
@@ -15,10 +21,15 @@ ORDER BY plants.created_at, plants.id;
 -- name: GetPlant :one
 -- 項目は ListPlants と同じ
 SELECT sqlc.embed(plants), species.name_ja AS species_name,
-  (SELECT min(care_tasks.next_due_on) FROM care_tasks
-    WHERE care_tasks.plant_id = plants.id AND care_tasks.status = 'active' AND care_tasks.deleted_at IS NULL)::date AS next_due_on
+  next_task.next_due_on, next_task.kind AS next_due_kind, next_task.custom_name AS next_due_custom_name
 FROM plants
 LEFT JOIN species ON species.id = plants.species_id
+LEFT JOIN care_tasks AS next_task ON next_task.id = (
+  SELECT care_tasks.id FROM care_tasks
+  WHERE care_tasks.plant_id = plants.id AND care_tasks.status = 'active' AND care_tasks.deleted_at IS NULL
+  ORDER BY care_tasks.next_due_on, care_tasks.created_at, care_tasks.id
+  LIMIT 1
+)
 WHERE plants.id = $1 AND plants.household_id = $2;
 
 -- name: GetPlantHouseholdID :one

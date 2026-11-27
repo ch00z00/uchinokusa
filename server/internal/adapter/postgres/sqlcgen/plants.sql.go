@@ -64,10 +64,15 @@ func (q *Queries) DeletePlant(ctx context.Context, arg DeletePlantParams) (int64
 
 const getPlant = `-- name: GetPlant :one
 SELECT plants.id, plants.household_id, plants.name, plants.species_id, plants.species_free_text, plants.location_id, plants.acquired_on, plants.archived_at, plants.attributes, plants.created_at, plants.updated_at, plants.name_search, species.name_ja AS species_name,
-  (SELECT min(care_tasks.next_due_on) FROM care_tasks
-    WHERE care_tasks.plant_id = plants.id AND care_tasks.status = 'active' AND care_tasks.deleted_at IS NULL)::date AS next_due_on
+  next_task.next_due_on, next_task.kind AS next_due_kind, next_task.custom_name AS next_due_custom_name
 FROM plants
 LEFT JOIN species ON species.id = plants.species_id
+LEFT JOIN care_tasks AS next_task ON next_task.id = (
+  SELECT care_tasks.id FROM care_tasks
+  WHERE care_tasks.plant_id = plants.id AND care_tasks.status = 'active' AND care_tasks.deleted_at IS NULL
+  ORDER BY care_tasks.next_due_on, care_tasks.created_at, care_tasks.id
+  LIMIT 1
+)
 WHERE plants.id = $1 AND plants.household_id = $2
 `
 
@@ -77,9 +82,11 @@ type GetPlantParams struct {
 }
 
 type GetPlantRow struct {
-	Plant       Plant
-	SpeciesName *string
-	NextDueOn   pgtype.Date
+	Plant             Plant
+	SpeciesName       *string
+	NextDueOn         pgtype.Date
+	NextDueKind       *string
+	NextDueCustomName *string
 }
 
 // 項目は ListPlants と同じ
@@ -101,6 +108,8 @@ func (q *Queries) GetPlant(ctx context.Context, arg GetPlantParams) (GetPlantRow
 		&i.Plant.NameSearch,
 		&i.SpeciesName,
 		&i.NextDueOn,
+		&i.NextDueKind,
+		&i.NextDueCustomName,
 	)
 	return i, err
 }
@@ -144,10 +153,15 @@ func (q *Queries) ListActivePlantIDs(ctx context.Context) ([]uuid.UUID, error) {
 
 const listPlants = `-- name: ListPlants :many
 SELECT plants.id, plants.household_id, plants.name, plants.species_id, plants.species_free_text, plants.location_id, plants.acquired_on, plants.archived_at, plants.attributes, plants.created_at, plants.updated_at, plants.name_search, species.name_ja AS species_name,
-  (SELECT min(care_tasks.next_due_on) FROM care_tasks
-    WHERE care_tasks.plant_id = plants.id AND care_tasks.status = 'active' AND care_tasks.deleted_at IS NULL)::date AS next_due_on
+  next_task.next_due_on, next_task.kind AS next_due_kind, next_task.custom_name AS next_due_custom_name
 FROM plants
 LEFT JOIN species ON species.id = plants.species_id
+LEFT JOIN care_tasks AS next_task ON next_task.id = (
+  SELECT care_tasks.id FROM care_tasks
+  WHERE care_tasks.plant_id = plants.id AND care_tasks.status = 'active' AND care_tasks.deleted_at IS NULL
+  ORDER BY care_tasks.next_due_on, care_tasks.created_at, care_tasks.id
+  LIMIT 1
+)
 WHERE plants.household_id = $1
   AND (plants.archived_at IS NOT NULL) = $2::boolean
   AND ($3::uuid IS NULL OR plants.location_id = $3::uuid)
@@ -163,13 +177,16 @@ type ListPlantsParams struct {
 }
 
 type ListPlantsRow struct {
-	Plant       Plant
-	SpeciesName *string
-	NextDueOn   pgtype.Date
+	Plant             Plant
+	SpeciesName       *string
+	NextDueOn         pgtype.Date
+	NextDueKind       *string
+	NextDueCustomName *string
 }
 
 // pattern は '%検索語%'（検索語の % と _ はエスケープ済み）。検索しないときは '%'
-// next_due_on は、有効なタスク（一時停止・削除したものを除く）のいちばん近い次回予定日。タスクがなければ NULL
+// next_task は、有効なタスク（一時停止・削除したものを除く）のうち、次回予定日がいちばん近いタスク（要件5-4）。
+// 同じ日に複数あれば、先に作ったものにする。タスクがなければ next_due_on・next_due_kind・next_due_custom_name は NULL
 func (q *Queries) ListPlants(ctx context.Context, arg ListPlantsParams) ([]ListPlantsRow, error) {
 	rows, err := q.db.Query(ctx, listPlants,
 		arg.HouseholdID,
@@ -199,6 +216,8 @@ func (q *Queries) ListPlants(ctx context.Context, arg ListPlantsParams) ([]ListP
 			&i.Plant.NameSearch,
 			&i.SpeciesName,
 			&i.NextDueOn,
+			&i.NextDueKind,
+			&i.NextDueCustomName,
 		); err != nil {
 			return nil, err
 		}

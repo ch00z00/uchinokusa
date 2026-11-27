@@ -18,6 +18,10 @@ type Plant struct {
 	SpeciesName string
 	// NextDueOn は、有効なタスクのうち、いちばん近い次回予定日である。タスクがなければゼロ値（要件5-4）。
 	NextDueOn civil.Date
+	// NextDueKind・NextDueCustomName は、NextDueOn のタスクの作業の種類と、「その他」の作業名である。
+	// 同じ日に複数あれば、先に作ったタスクのもの。タスクがなければゼロ値（空）。
+	NextDueKind       CareKind
+	NextDueCustomName string
 	// ArchivedAt は、「枯れた・手放した」としてアーカイブした日時である。nil ならアーカイブしていない（要件5-8）。
 	ArchivedAt *time.Time
 	CreatedAt  time.Time

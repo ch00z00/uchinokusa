@@ -1208,6 +1208,10 @@ export interface components {
             acquiredOn?: components["schemas"]["Date"];
             /** @description 有効なタスク（一時停止・削除したものを除く）のうち、いちばん近い次回予定日（要件5-4）。タスクがなければ項目がない */
             nextDueOn?: components["schemas"]["Date"];
+            /** @description `nextDueOn` のタスクの作業の種類。同じ日に複数あれば、先に作ったタスクのもの。`nextDueOn` がなければ項目がない */
+            nextDueKind?: components["schemas"]["CareKind"];
+            /** @description `nextDueOn` のタスクの作業名（`nextDueKind` が `other` のときだけ） */
+            nextDueCustomName?: string;
             /** @description アーカイブした日時。アーカイブしていなければ項目がない */
             archivedAt?: components["schemas"]["DateTime"];
             createdAt: components["schemas"]["DateTime"];
