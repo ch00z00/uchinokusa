@@ -48,7 +48,7 @@ function IconCircle({ size, background, children }: { size: number; background: 
 
 /**
  * 植物の一覧の項目（foundations.md の 5章の PlantListItem）。正方形の角丸のカードで、2列のグリッドに並べる（19.4）。
- * - 上の段：左に植物のアイコン、右に詳細へ進む矢印（カード全体が押せることを伝える印）
+ * - 上の段：植物のアイコン。右端の上下の中央に、詳細へ進む小さな矢印（カード全体が押せることを伝える印）
  * - その下：植物名と置き場所・種類
  * - 左下：次のお手入れ。作業のアイコンの右に、作業の名前（作業の種類の色）と日付を縦に並べ、アイコンの高さに収める
  */
@@ -83,9 +83,10 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
     bottomLabel = `${title}、${formatDay(next.date)}`;
     bottom = (
       <View style={[styles.row, { gap: theme.space.sm }]}>
-        <IconCircle size={nextSize} background={theme.color.bg.subtle}>
+        {/* 地を作業の種類の色にし、アイコンは白抜き（カレンダーの完了の印とそろえる） */}
+        <IconCircle size={nextSize} background={next.kind ? theme.color.care[next.kind] : theme.color.bg.subtle}>
           {next.kind ? (
-            <CareKindIcon kind={next.kind} size="md" />
+            <CareKindIcon kind={next.kind} size="md" color={theme.color.bg.surface} />
           ) : (
             // 作業の種類がない（古いサーバー）ときは、カレンダーのアイコン
             <SymbolView
@@ -125,6 +126,8 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
         styles.card,
         {
           padding: theme.space.md,
+          // 右端の矢印と文字が重ならないように、右の内側を広げる
+          paddingRight: theme.space.md + theme.size.icon.sm,
           gap: theme.space.sm,
           borderRadius: theme.radius.lg,
           borderWidth: theme.borderWidth.hairline,
@@ -133,7 +136,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
         },
       ]}
     >
-      <View style={[styles.row, styles.between]}>
+      <View style={styles.row}>
         {/* 植物のアイコン（写真がない MVP の代わり） */}
         <IconCircle size={theme.size.icon.xl} background={theme.color.bg.subtle}>
           <SymbolView
@@ -145,20 +148,9 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
             importantForAccessibility="no-hide-descendants"
           />
         </IconCircle>
-        {/* 詳細へ進めることを伝える矢印（カード全体が押せる） */}
-        <IconCircle size={theme.size.icon.lg} background={theme.color.accent.subtle}>
-          <SymbolView
-            name={{ ios: 'chevron.right', android: 'chevron_right' }}
-            size={theme.size.icon.sm}
-            tintColor={theme.color.accent.default}
-            style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        </IconCircle>
       </View>
       <View style={[styles.grow, { gap: theme.space.xs }]}>
-        <AppText variant="headline" numberOfLines={2}>
+        <AppText variant="headline" numberOfLines={1}>
           {plant.name}
         </AppText>
         <AppText variant="footnote" color="secondary" numberOfLines={1}>
@@ -166,6 +158,17 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
         </AppText>
       </View>
       {bottom}
+      {/* 詳細へ進めることを伝える矢印。カードの右端の上下の中央に、背景なしで小さく置く（カード全体が押せる） */}
+      <View pointerEvents="none" style={[styles.arrow, { right: theme.space.sm }]}>
+        <SymbolView
+          name={{ ios: 'chevron.right', android: 'chevron_right' }}
+          size={theme.size.icon.sm}
+          tintColor={theme.color.accent.default}
+          style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+      </View>
     </Pressable>
   );
 }
@@ -173,7 +176,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
 const styles = StyleSheet.create({
   card: { flex: 1, aspectRatio: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  between: { justifyContent: 'space-between' },
+  arrow: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
   grow: { flex: 1 },
   shrink: { flex: 1, flexShrink: 1 },
   circle: { alignItems: 'center', justifyContent: 'center' },
