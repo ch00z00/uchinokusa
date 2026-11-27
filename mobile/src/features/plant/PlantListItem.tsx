@@ -139,12 +139,12 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
     >
       <View style={[styles.row, styles.between]}>
         {/* 植物のアイコン（写真がない MVP の代わり） */}
-        <IconCircle size={theme.size.icon.lg} background={theme.color.bg.subtle}>
+        <IconCircle size={theme.size.icon.xl} background={theme.color.bg.subtle}>
           <SymbolView
             name={{ ios: 'leaf', android: 'potted_plant' }}
-            size={theme.size.icon.sm}
+            size={theme.size.icon.lg}
             tintColor={theme.color.text.secondary}
-            style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
+            style={{ width: theme.size.icon.lg, height: theme.size.icon.lg }}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
