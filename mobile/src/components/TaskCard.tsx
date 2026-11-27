@@ -73,8 +73,19 @@ export function TaskCard({
         },
       ]}
     >
-      <View style={{ paddingTop: theme.space.xs }}>
-        <CareKindIcon kind={kind} size="md" />
+      {/* 地を作業の種類の色にし、アイコンは白抜き（植物の一覧のカード・カレンダーの完了の印とそろえる。19.4） */}
+      <View
+        style={[
+          styles.icon,
+          {
+            width: theme.size.icon.xl,
+            height: theme.size.icon.xl,
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.color.care[kind],
+          },
+        ]}
+      >
+        <CareKindIcon kind={kind} size="md" color={theme.color.bg.surface} />
       </View>
       <View style={[styles.main, { gap: theme.space.xs }]}>
         {suggestion && (
@@ -109,4 +120,5 @@ const styles = StyleSheet.create({
   titleLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   shrink: { flexShrink: 1 },
   trailing: { alignSelf: 'center' },
+  icon: { alignItems: 'center', justifyContent: 'center' },
 });

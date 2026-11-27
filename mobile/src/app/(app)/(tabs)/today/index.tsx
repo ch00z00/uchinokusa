@@ -179,12 +179,18 @@ function TodaySections({
           ) : null
         }
         ListHeaderComponent={
-          // 長押しのメニューは気づきにくいので、一度使うまで知らせる（編集者以上）
-          canEdit && showHint && !selecting && list.items.length > 0 ? (
-            <AppText variant="footnote" color="secondary">
-              {t('today.longPressHint')}
+          <View style={{ gap: theme.space.sm }}>
+            {/* 「今日」の下に、その日の日付（19.4。2026-11-28 にユーザーが決定） */}
+            <AppText variant="headline" color="secondary">
+              {formatDay(list.date)}
             </AppText>
-          ) : undefined
+            {/* 長押しのメニューは気づきにくいので、一度使うまで知らせる（編集者以上） */}
+            {canEdit && showHint && !selecting && list.items.length > 0 && (
+              <AppText variant="footnote" color="secondary">
+                {t('today.longPressHint')}
+              </AppText>
+            )}
+          </View>
         }
         renderItem={({ item }) =>
           selecting ? (
