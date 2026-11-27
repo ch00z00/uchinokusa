@@ -35,10 +35,26 @@ function nextCare(plant: Plant): { kind?: CareKind; customName?: string; date: s
   };
 }
 
+/** 円の中にアイコンを置く（植物・矢印・次の作業）。地の色と円の直径を選ぶ */
+function IconCircle({ size, background, children }: { size: number; background: string; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.circle,
+        { width: size, height: size, borderRadius: theme.radius.full, backgroundColor: background },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
 /**
  * 植物の一覧の項目（foundations.md の 5章の PlantListItem）。正方形の角丸のカードで、2列のグリッドに並べる（19.4）。
- * 上に名前と置き場所、真ん中に植物のアイコン、下に次の予定（作業のアイコン・作業の名前・日付）と、詳細へ進む矢印。
- * カード全体を押すと植物の詳細（PLANT-10）。矢印は、押せることを伝えるための印
+ * - 上の段：左に植物のアイコン、右に詳細へ進む矢印（カード全体が押せることを伝える印）
+ * - その下：植物名と置き場所・種類
+ * - 左下：次のお手入れ。作業のアイコンの右に、作業の名前（作業の種類の色）と日付を縦に並べ、アイコンの高さに収める
  */
 export function PlantListItem({ plant, locationName, archived }: Props) {
   const { t } = useTranslation();
@@ -48,21 +64,19 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
     .filter(Boolean)
     .join(t('plants.list.separator'));
   const next = archived ? undefined : nextCare(plant);
+  // 次のお手入れのアイコンの円（2行の文字がこの高さに収まる）
+  const nextSize = theme.size.icon.xl;
 
-  // いちばん下の2行：作業（アイコンと名前）と日付。アーカイブ済み・予定なしは1行
   let bottom: ReactNode;
   let bottomLabel: string;
-  if (archived) {
-    bottomLabel = plant.archivedAt ? t('plants.archived.archivedOn', { date: formatDate(plant.archivedAt) }) : '';
+  if (archived || !next) {
+    bottomLabel = archived
+      ? plant.archivedAt
+        ? t('plants.archived.archivedOn', { date: formatDate(plant.archivedAt) })
+        : ''
+      : t('plants.list.noTask');
     bottom = (
       <AppText variant="footnote" color="secondary" numberOfLines={2}>
-        {bottomLabel}
-      </AppText>
-    );
-  } else if (!next) {
-    bottomLabel = t('plants.list.noTask');
-    bottom = (
-      <AppText variant="subheadline" color="secondary">
         {bottomLabel}
       </AppText>
     );
@@ -72,23 +86,35 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
       : t('plants.list.nextCare');
     bottomLabel = `${title}、${formatDay(next.date)}`;
     bottom = (
-      <View style={{ gap: theme.space.xs }}>
-        <View style={[styles.row, { gap: theme.space.xs }]}>
-          {next.kind && <CareKindIcon kind={next.kind} size="sm" />}
+      <View style={[styles.row, { gap: theme.space.sm }]}>
+        <IconCircle size={nextSize} background={theme.color.bg.subtle}>
+          {next.kind ? (
+            <CareKindIcon kind={next.kind} size="md" />
+          ) : (
+            // 作業の種類が API に届くまでは、カレンダーのアイコン
+            <SymbolView
+              name={{ ios: 'calendar', android: 'calendar_month' }}
+              size={theme.size.icon.md}
+              tintColor={theme.color.text.secondary}
+              style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+            />
+          )}
+        </IconCircle>
+        <View style={[styles.shrink, { height: nextSize, justifyContent: 'center' }]}>
           <AppText
-            variant="subheadline"
+            variant="footnote"
             numberOfLines={1}
-            style={[
-              styles.shrink,
-              next.kind ? { color: theme.color.care[next.kind] } : { color: theme.color.text.secondary },
-            ]}
+            style={{
+              fontWeight: theme.text.headline.fontWeight,
+              color: next.kind ? theme.color.care[next.kind] : theme.color.text.secondary,
+            }}
           >
             {title}
           </AppText>
+          <AppText variant="footnote" numberOfLines={1}>
+            {formatDay(next.date)}
+          </AppText>
         </View>
-        <AppText variant="footnote" numberOfLines={1}>
-          {formatDay(next.date)}
-        </AppText>
       </View>
     );
   }
@@ -111,39 +137,20 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
         },
       ]}
     >
-      <View style={{ gap: theme.space.xs }}>
-        <AppText variant="headline" numberOfLines={2}>
-          {plant.name}
-        </AppText>
-        <AppText variant="footnote" color="secondary" numberOfLines={1}>
-          {place}
-        </AppText>
-      </View>
-      {/* 写真がない（MVP）ので、植物のアイコンを置く */}
-      <View style={styles.center}>
-        <SymbolView
-          name={{ ios: 'leaf', android: 'potted_plant' }}
-          size={theme.size.icon.xl}
-          tintColor={theme.color.text.tertiary}
-          style={{ width: theme.size.icon.xl, height: theme.size.icon.xl }}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-      </View>
-      <View style={[styles.row, { gap: theme.space.sm }]}>
-        <View style={styles.shrink}>{bottom}</View>
+      <View style={[styles.row, styles.between]}>
+        {/* 植物のアイコン（写真がない MVP の代わり） */}
+        <IconCircle size={theme.size.icon.lg} background={theme.color.bg.subtle}>
+          <SymbolView
+            name={{ ios: 'leaf', android: 'potted_plant' }}
+            size={theme.size.icon.sm}
+            tintColor={theme.color.text.secondary}
+            style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+        </IconCircle>
         {/* 詳細へ進めることを伝える矢印（カード全体が押せる） */}
-        <View
-          style={[
-            styles.arrow,
-            {
-              width: theme.size.icon.lg,
-              height: theme.size.icon.lg,
-              borderRadius: theme.radius.full,
-              backgroundColor: theme.color.accent.subtle,
-            },
-          ]}
-        >
+        <IconCircle size={theme.size.icon.lg} background={theme.color.accent.subtle}>
           <SymbolView
             name={{ ios: 'chevron.right', android: 'chevron_right' }}
             size={theme.size.icon.sm}
@@ -152,16 +159,26 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
-        </View>
+        </IconCircle>
       </View>
+      <View style={[styles.grow, { gap: theme.space.xs }]}>
+        <AppText variant="headline" numberOfLines={2}>
+          {plant.name}
+        </AppText>
+        <AppText variant="footnote" color="secondary" numberOfLines={1}>
+          {place}
+        </AppText>
+      </View>
+      {bottom}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: { flex: 1, aspectRatio: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
+  between: { justifyContent: 'space-between' },
+  grow: { flex: 1 },
   shrink: { flex: 1, flexShrink: 1 },
-  arrow: { alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-end' },
+  circle: { alignItems: 'center', justifyContent: 'center' },
 });
