@@ -159,7 +159,13 @@ function EditTask({
           disabled={busy}
           onPress={() => void togglePause()}
         />
-        <ListRow title={t('tasks.delete.action')} destructive disabled={busy} onPress={() => void deleteTask()} />
+        <ListRow
+          title={t('tasks.delete.action')}
+          destructive
+          deleteIcon
+          disabled={busy}
+          onPress={() => void deleteTask()}
+        />
         {actionError && (
           <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
             {t(errorMessageKey(actionError))}

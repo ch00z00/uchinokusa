@@ -75,6 +75,7 @@ export default function AccountDeleteScreen() {
         <ListRow
           title={t('account.delete.action')}
           destructive
+          deleteIcon
           disabled={remove.isPending}
           onPress={() => void deleteAccount()}
         />

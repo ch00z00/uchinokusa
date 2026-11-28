@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -23,6 +24,8 @@ export type ListRowProps = {
   selected?: boolean;
   /** 取り消せない操作（削除・退出など）。文字を color/danger にする */
   destructive?: boolean;
+  /** 削除の操作。先頭にごみ箱のアイコン（color/danger）を付ける（19.4。アプリ全体の削除の行で使う） */
+  deleteIcon?: boolean;
   /** 一覧の中の操作（「＋ 新しい置き場所」など）。文字を color/accent にする */
   accent?: boolean;
   /** 押すと別の画面に進むなら true（右に「›」を出す） */
@@ -56,6 +59,7 @@ export function ListRow({
   trailing,
   selected,
   destructive,
+  deleteIcon,
   accent,
   navigates,
   onPress,
@@ -111,7 +115,18 @@ export function ListRow({
         disabled && styles.dimmed,
       ]}
     >
-      {leading}
+      {deleteIcon ? (
+        <SymbolView
+          name={{ ios: 'trash', android: 'delete' }}
+          size={theme.size.icon.md}
+          tintColor={theme.color.danger}
+          style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+      ) : (
+        leading
+      )}
       <View style={[styles.main, { gap: theme.space.xs }]}>
         <View style={[styles.titleLine, { gap: theme.space.sm }]}>
           <AppText color={destructive ? 'danger' : accent ? 'accent' : 'primary'} style={styles.shrink}>

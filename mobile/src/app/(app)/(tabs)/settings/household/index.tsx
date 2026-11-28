@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Avatar } from '@/components/Avatar';
+import { Badge } from '@/components/Badge';
 import { headerRightIconButton } from '@/components/HeaderIconButton';
 import { useHeaderHitArea } from '@/components/HeaderTextButton';
 import { ListRow } from '@/components/ListRow';
@@ -256,7 +257,8 @@ function HouseholdSettings({ household }: { household: Household }) {
             );
           })}
         </Card>
-        <AppText variant="footnote" color="secondary" style={{ paddingHorizontal: theme.space.lg }}>
+        {/* 注釈はカードの中身の位置にそろえ、左右を広めに空ける */}
+        <AppText variant="footnote" color="secondary" style={{ paddingHorizontal: theme.space.xl }}>
           {t('household.members.rolesHelp')}
         </AppText>
       </View>
@@ -269,9 +271,15 @@ function HouseholdSettings({ household }: { household: Household }) {
           title={t('household.info.plants')}
           // 管理中とアーカイブを、右に縦に並べる
           trailing={
+            // 管理中とアーカイブはタグ（Badge）で縦に並べる
             <View style={{ alignItems: 'flex-end', gap: theme.space.xs }}>
-              <AppText color="secondary">{t('household.info.active', { count: plantCount ?? 0 })}</AppText>
-              <AppText color="secondary">{t('household.info.archived', { count: archivedCount })}</AppText>
+              {/* Badge は左に寄せる作りなので、包んで右端をそろえる */}
+              <View>
+                <Badge label={t('household.info.active', { count: plantCount ?? 0 })} tone="accent" />
+              </View>
+              <View>
+                <Badge label={t('household.info.archived', { count: archivedCount })} />
+              </View>
             </View>
           }
         />
@@ -302,6 +310,7 @@ function HouseholdSettings({ household }: { household: Household }) {
             card
             title={t('household.delete.action')}
             destructive
+            deleteIcon
             disabled={deleteHousehold.isPending}
             onPress={() => void destroy()}
           />

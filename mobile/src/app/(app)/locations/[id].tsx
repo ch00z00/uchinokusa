@@ -102,6 +102,7 @@ function EditLocation({ householdId, location }: { householdId: string; location
         <ListRow
           title={t('location.delete.action')}
           destructive
+          deleteIcon
           disabled={remove.isPending}
           onPress={() => void confirmDelete()}
         />

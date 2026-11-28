@@ -80,7 +80,13 @@ export function NoteEditor({ initialBody, pending, error, onSave, onDelete, dele
       </View>
       {onDelete && (
         <View>
-          <ListRow title={t('notes.delete.action')} destructive disabled={pending || deleting} onPress={onDelete} />
+          <ListRow
+            title={t('notes.delete.action')}
+            destructive
+            deleteIcon
+            disabled={pending || deleting}
+            onPress={onDelete}
+          />
           {deleteError !== null && deleteError !== undefined && (
             <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
               {t(errorMessageKey(deleteError))}

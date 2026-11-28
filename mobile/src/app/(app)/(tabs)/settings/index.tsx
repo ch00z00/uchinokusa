@@ -102,6 +102,7 @@ export default function SettingsScreen() {
         card
         title={t('account.delete.title')}
         destructive
+        deleteIcon
         navigates
         onPress={() => router.push('/settings/account-delete')}
       />

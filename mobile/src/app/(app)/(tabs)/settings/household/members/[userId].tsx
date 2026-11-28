@@ -96,6 +96,7 @@ function MemberActions({ household, member }: { household: Household; member: Me
         <ListRow
           title={t('household.removeMember.action')}
           destructive
+          deleteIcon
           disabled={busy}
           onPress={() => void removeMember()}
         />

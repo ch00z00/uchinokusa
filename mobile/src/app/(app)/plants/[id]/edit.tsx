@@ -129,7 +129,13 @@ function EditPlant({ householdId, plant }: { householdId: string; plant: Plant }
             onPress={() => void archivePlant()}
           />
         )}
-        <ListRow title={t('plants.delete.action')} destructive disabled={busy} onPress={() => void deletePlant()} />
+        <ListRow
+          title={t('plants.delete.action')}
+          destructive
+          deleteIcon
+          disabled={busy}
+          onPress={() => void deletePlant()}
+        />
         {actionError && (
           <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
             {t(errorMessageKey(actionError))}

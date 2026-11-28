@@ -137,7 +137,13 @@ function RecordEditForm({ householdId, record }: { householdId: string; record: 
         />
       </View>
       <View>
-        <ListRow title={t('history.delete.action')} destructive disabled={busy} onPress={() => void deleteRecord()} />
+        <ListRow
+          title={t('history.delete.action')}
+          destructive
+          deleteIcon
+          disabled={busy}
+          onPress={() => void deleteRecord()}
+        />
         {error && (
           <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
             {t(errorMessageKey(error))}
