@@ -49,6 +49,42 @@ function Card({ children }: { children: ReactNode }) {
   );
 }
 
+/** 世帯の情報の行の左のアイコン */
+function InfoIcon({ ios, android }: { ios: string; android: string }) {
+  const theme = useTheme();
+  return (
+    <SymbolView
+      name={{ ios, android } as never}
+      size={theme.size.icon.md}
+      tintColor={theme.color.accent.default}
+      style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
+}
+
+/** カードの中の見出しの行（見出しと、右の操作） */
+function CardHeader({ title, action }: { title: string; action?: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        minHeight: theme.size.tapMin,
+        paddingLeft: theme.space.lg,
+        paddingRight: theme.space.sm,
+        paddingTop: theme.space.sm,
+      }}
+    >
+      <AppText variant="headline">{title}</AppText>
+      {action}
+    </View>
+  );
+}
+
 function HouseholdSettings({ household }: { household: Household }) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -146,44 +182,41 @@ function HouseholdSettings({ household }: { household: Household }) {
               importantForAccessibility="no-hide-descendants"
             />
           </View>
-          <View style={{ flex: 1, gap: theme.space.xs }}>
-            <AppText variant="title3" numberOfLines={2}>
-              {household.name}
-            </AppText>
+          {/* 世帯名と自分のロールを両端に（justify between） */}
+          <AppText variant="title3" numberOfLines={2} style={{ flex: 1 }}>
+            {household.name}
+          </AppText>
+          {/* Badge は上に寄せる作りなので、包んで上下の中央にそろえる */}
+          <View style={{ alignSelf: 'center' }}>
             <RoleBadge role={household.role} />
           </View>
         </View>
       </Card>
 
-      {/* 2. メンバー（HH-02 をここに入れた） */}
+      {/* 2. メンバー（HH-02 をここに入れた）。見出しと「メンバー追加」もカードの中に置く */}
       <View style={{ gap: theme.space.sm }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            paddingHorizontal: theme.space.lg,
-          }}
-        >
-          <AppText variant="headline">{t('household.members.title')}</AppText>
-          {/* 招待はオーナーだけ（要件3-1、4-2） */}
-          {isOwner && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('household.members.add')}
-              style={hitArea}
-              onPress={() => router.push({ pathname: '/settings/household/invitations/new', params })}
-            >
-              <SymbolView
-                name={{ ios: 'person.badge.plus', android: 'person_add' }}
-                size={theme.size.icon.md}
-                tintColor={theme.color.accent.default}
-                style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
-              />
-            </Pressable>
-          )}
-        </View>
         <Card>
+          <CardHeader
+            title={t('household.members.title')}
+            action={
+              // 招待はオーナーだけ（要件3-1、4-2）。招待中の一覧（取り消しもできる）を開き、そこから新しい招待を作る
+              isOwner ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('household.members.add')}
+                  style={hitArea}
+                  onPress={() => router.push({ pathname: '/settings/household/invitations', params })}
+                >
+                  <SymbolView
+                    name={{ ios: 'person.badge.plus', android: 'person_add' }}
+                    size={theme.size.icon.md}
+                    tintColor={theme.color.accent.default}
+                    style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+                  />
+                </Pressable>
+              ) : undefined
+            }
+          />
           {members.isPending && (
             <ActivityIndicator color={theme.color.text.secondary} style={{ padding: theme.space.lg }} />
           )}
@@ -213,49 +246,45 @@ function HouseholdSettings({ household }: { household: Household }) {
               />
             );
           })}
-          {isOwner && (
-            <ListRow
-              title={t('invitations.title')}
-              navigates
-              onPress={() => router.push({ pathname: '/settings/household/invitations', params })}
-            />
-          )}
         </Card>
         <AppText variant="footnote" color="secondary" style={{ paddingHorizontal: theme.space.lg }}>
           {t('household.members.rolesHelp')}
         </AppText>
       </View>
 
-      {/* 3. 世帯の情報 */}
-      <View style={{ gap: theme.space.sm }}>
-        <AppText variant="headline" style={{ paddingHorizontal: theme.space.lg }}>
-          {t('household.info.title')}
-        </AppText>
-        <Card>
-          <ListRow
-            title={t('household.info.plants')}
-            detail={
-              plantCount === undefined
-                ? ''
-                : archivedCount > 0
-                  ? t('household.info.plantsWithArchived', { count: plantCount, archived: archivedCount })
-                  : String(plantCount)
-            }
-          />
-          {/* 置き場所（LOC-01）。閲覧者も一覧は見られるので、全員に出す（2026-11-20） */}
-          <ListRow
-            title={t('location.list.title')}
-            detail={locations.data ? String(locations.data.length) : ''}
-            navigates
-            onPress={() => router.push({ pathname: '/settings/household/locations', params })}
-          />
-          <ListRow title={t('household.info.region')} detail={region || t('plantDetail.unset')} />
-          <ListRow
-            title={t('household.info.createdOn')}
-            detail={formatDayWithYear(toDayString(new Date(household.createdAt)))}
-          />
-        </Card>
-      </View>
+      {/* 3. 世帯の情報。見出しもカードの中に置き、項目ごとにアイコンを付ける */}
+      <Card>
+        <CardHeader title={t('household.info.title')} />
+        <ListRow
+          leading={<InfoIcon ios="leaf" android="potted_plant" />}
+          title={t('household.info.plants')}
+          detail={
+            plantCount === undefined
+              ? ''
+              : archivedCount > 0
+                ? t('household.info.plantsWithArchived', { count: plantCount, archived: archivedCount })
+                : t('household.info.plantCount', { count: plantCount })
+          }
+        />
+        {/* 置き場所（LOC-01）。閲覧者も一覧は見られるので、全員に出す（2026-11-20） */}
+        <ListRow
+          leading={<InfoIcon ios="mappin.and.ellipse" android="location_on" />}
+          title={t('location.list.title')}
+          detail={locations.data ? t('household.info.locationCount', { count: locations.data.length }) : ''}
+          navigates
+          onPress={() => router.push({ pathname: '/settings/household/locations', params })}
+        />
+        <ListRow
+          leading={<InfoIcon ios="map" android="map" />}
+          title={t('household.info.region')}
+          detail={region || t('plantDetail.unset')}
+        />
+        <ListRow
+          leading={<InfoIcon ios="calendar" android="calendar_today" />}
+          title={t('household.info.createdOn')}
+          detail={formatDayWithYear(toDayString(new Date(household.createdAt)))}
+        />
+      </Card>
 
       {/* 4. 退出か削除。オーナーは削除、ほかのロールは退出（オーナーが抜けるときは、先にオーナー権限を移す） */}
       <View style={{ gap: theme.space.sm }}>

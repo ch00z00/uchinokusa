@@ -351,9 +351,11 @@
     "info": {
       "title": "世帯の情報",
       "plants": "植物",
-      "plantsWithArchived": "{{count}}（アーカイブ {{archived}}）",
+      "plantsWithArchived": "{{count}}株（アーカイブ {{archived}}株）",
       "region": "地域",
-      "createdOn": "作成日"
+      "createdOn": "作成日",
+      "plantCount": "{{count}}株",
+      "locationCount": "{{count}}か所"
     }
   },
   "scan": {
