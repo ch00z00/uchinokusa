@@ -7,7 +7,8 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Avatar } from '@/components/Avatar';
-import { headerRightTextButton, useHeaderHitArea } from '@/components/HeaderTextButton';
+import { headerRightIconButton } from '@/components/HeaderIconButton';
+import { useHeaderHitArea } from '@/components/HeaderTextButton';
 import { ListRow } from '@/components/ListRow';
 import { RoleBadge } from '@/components/RoleBadge';
 import { useMe } from '@/features/account/useMe';
@@ -146,14 +147,18 @@ function HouseholdSettings({ household }: { household: Household }) {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.xl }}
+      // カードの間は space/md（はじめは space/xl。半分でよいとユーザーが指摘）
+      contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.md }}
     >
       {/* 世帯名と地域の変更はオーナーだけ（要件2-5、4-2）。ヘッダーの「編集」から開くモーダルで行う */}
       <Stack.Screen
         options={
           isOwner
-            ? headerRightTextButton({
-                title: t('household.edit.open'),
+            ? headerRightIconButton({
+                label: t('household.edit.open'),
+                symbol: { ios: 'pencil', android: 'edit' },
+                tintColor: theme.color.accent.default,
+                prominent: false,
                 onPress: () => router.push({ pathname: '/settings/household/edit', params }),
               })
             : {}

@@ -14,25 +14,30 @@ type Props = {
 };
 
 type Options = Props & {
+  /**
+   * true（既定）：アクセントの色で塗った丸（「追加」など、その画面の主な操作）。
+   * false：OS の標準の形（iOS 26 はガラスの丸、アイコンはアクセントの色。「編集」など）
+   */
+  prominent?: boolean;
   /** 丸い背景の色（iOS の prominent のボタンは、この色で塗る）。color/accent を渡す */
   tintColor: string;
 };
 
 /**
- * ヘッダーの右に置く、アクセントの色で塗った丸いアイコンのボタン（「追加」の「＋」など。19.4）。
+ * ヘッダーの右に置くアイコンのボタン（「追加」の「＋」、「編集」の鉛筆など。19.4）。
  * iOS 26 は OS のヘッダーのボタン（prominent）で描き、背景も OS が付ける（自作しない。design.md の OS の層）。
  * Android と iOS 26 より前は、同じ見た目をアプリの部品で描く
  */
-export function headerRightIconButton({ label, symbol, onPress, tintColor }: Options) {
+export function headerRightIconButton({ label, symbol, onPress, tintColor, prominent = true }: Options) {
   return {
-    headerRight: () => <HeaderIconButton label={label} symbol={symbol} onPress={onPress} />,
+    headerRight: () => <HeaderIconButton label={label} symbol={symbol} onPress={onPress} prominent={prominent} />,
     unstable_headerRightItems: () => [
       {
         type: 'button' as const,
         label,
         accessibilityLabel: label,
         icon: { type: 'sfSymbol' as const, name: symbol.ios as never },
-        variant: 'prominent' as const,
+        variant: prominent ? ('prominent' as const) : ('plain' as const),
         tintColor,
         onPress,
       },
@@ -40,7 +45,7 @@ export function headerRightIconButton({ label, symbol, onPress, tintColor }: Opt
   };
 }
 
-function HeaderIconButton({ label, symbol, onPress }: Props) {
+function HeaderIconButton({ label, symbol, onPress, prominent }: Props & { prominent: boolean }) {
   const theme = useTheme();
   const hitArea = useHeaderHitArea();
   const size = theme.size.icon.lg;
@@ -51,7 +56,7 @@ function HeaderIconButton({ label, symbol, onPress }: Props) {
           width: size,
           height: size,
           borderRadius: theme.radius.full,
-          backgroundColor: theme.color.accent.default,
+          backgroundColor: prominent ? theme.color.accent.default : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -59,7 +64,7 @@ function HeaderIconButton({ label, symbol, onPress }: Props) {
         <SymbolView
           name={symbol as SymbolViewProps['name']}
           size={theme.size.icon.sm}
-          tintColor={theme.color.onAccent}
+          tintColor={prominent ? theme.color.onAccent : theme.color.accent.default}
           style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
         />
       </View>

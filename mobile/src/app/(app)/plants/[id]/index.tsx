@@ -7,7 +7,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
-import { headerRightTextButton } from '@/components/HeaderTextButton';
+import { headerRightIconButton } from '@/components/HeaderIconButton';
 import { ListRow } from '@/components/ListRow';
 import { useToast } from '@/components/Toast';
 import { can } from '@/features/household/permissions';
@@ -60,8 +60,11 @@ export default function PlantDetailScreen() {
           title: plant.data?.name ?? '',
           // 編集（PLANT-02）は編集者以上。アーカイブした植物も、削除のために開ける
           ...(canEdit && plant.data
-            ? headerRightTextButton({
-                title: t('plants.edit.open'),
+            ? headerRightIconButton({
+                label: t('plants.edit.open'),
+                symbol: { ios: 'pencil', android: 'edit' },
+                tintColor: theme.color.accent.default,
+                prominent: false,
                 onPress: () => router.push({ pathname: '/plants/[id]/edit', params: { id } }),
               })
             : {}),
