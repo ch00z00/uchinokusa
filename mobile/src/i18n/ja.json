@@ -351,11 +351,11 @@
     "info": {
       "title": "世帯の情報",
       "plants": "植物",
-      "plantsWithArchived": "{{count}}株（アーカイブ {{archived}}株）",
       "region": "地域",
       "createdOn": "作成日",
-      "plantCount": "{{count}}株",
-      "locationCount": "{{count}}か所"
+      "locationCount": "{{count}}か所",
+      "active": "管理中 {{count}}株",
+      "archived": "アーカイブ {{count}}株"
     }
   },
   "scan": {

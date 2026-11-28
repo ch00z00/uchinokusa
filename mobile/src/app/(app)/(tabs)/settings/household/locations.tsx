@@ -37,10 +37,12 @@ function Locations({ household }: { household: Household }) {
           {t(canEdit ? 'location.list.emptyEditor' : 'location.list.empty')}
         </AppText>
       ) : (
-        <View>
+        // 置き場所も、ものを並べる一覧なので、1件ずつのカード（19.4）
+        <View style={{ gap: theme.space.sm }}>
           {locations.data.map((location) => (
             <ListRow
               key={location.id}
+              card
               title={location.name}
               subtitle={locationSummaryKeys(location)
                 .map((key) => t(key))
@@ -76,15 +78,16 @@ function Locations({ household }: { household: Household }) {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.xl }}
     >
+      {list}
+      <AppText variant="footnote" color="secondary" style={{ paddingHorizontal: theme.space.lg }}>
+        {t('location.list.note')}
+      </AppText>
+      {/* 追加は一覧のいちばん下（19.4。2026-11-28 にユーザーが決定） */}
       {canEdit && (
         <View style={{ paddingHorizontal: theme.space.lg }}>
           <Button title={t('location.list.add')} onPress={() => openNewLocation({ householdId: household.id })} />
         </View>
       )}
-      {list}
-      <AppText variant="footnote" color="secondary" style={{ paddingHorizontal: theme.space.lg }}>
-        {t('location.list.note')}
-      </AppText>
     </ScrollView>
   );
 }

@@ -203,8 +203,7 @@ function HouseholdSettings({ household }: { household: Household }) {
               isOwner ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={t('household.members.add')}
-                  style={hitArea}
+                  style={[hitArea, { flexDirection: 'row', gap: theme.space.xs, paddingHorizontal: theme.space.sm }]}
                   onPress={() => router.push({ pathname: '/settings/household/invitations', params })}
                 >
                   <SymbolView
@@ -212,7 +211,12 @@ function HouseholdSettings({ household }: { household: Household }) {
                     size={theme.size.icon.md}
                     tintColor={theme.color.accent.default}
                     style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
                   />
+                  <AppText variant="subheadline" color="accent">
+                    {t('household.members.add')}
+                  </AppText>
                 </Pressable>
               ) : undefined
             }
@@ -230,7 +234,7 @@ function HouseholdSettings({ household }: { household: Household }) {
             return (
               <ListRow
                 key={member.userId}
-                leading={<Avatar name={member.displayName} />}
+                leading={<Avatar name={member.displayName} kind="person" />}
                 title={self ? t('household.members.self', { name: member.displayName }) : member.displayName}
                 accessory={<RoleBadge role={member.role} />}
                 navigates={isOwner && !self}
@@ -258,12 +262,12 @@ function HouseholdSettings({ household }: { household: Household }) {
         <ListRow
           leading={<InfoIcon ios="leaf" android="potted_plant" />}
           title={t('household.info.plants')}
-          detail={
-            plantCount === undefined
-              ? ''
-              : archivedCount > 0
-                ? t('household.info.plantsWithArchived', { count: plantCount, archived: archivedCount })
-                : t('household.info.plantCount', { count: plantCount })
+          // 管理中とアーカイブを、右に縦に並べる
+          trailing={
+            <View style={{ alignItems: 'flex-end', gap: theme.space.xs }}>
+              <AppText color="secondary">{t('household.info.active', { count: plantCount ?? 0 })}</AppText>
+              <AppText color="secondary">{t('household.info.archived', { count: archivedCount })}</AppText>
+            </View>
           }
         />
         {/* 置き場所（LOC-01）。閲覧者も一覧は見られるので、全員に出す（2026-11-20） */}
