@@ -14,6 +14,7 @@ import { can } from '@/features/household/permissions';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import { useLocations } from '@/features/location/useLocations';
 import type { Plant } from '@/features/plant/plantList';
+import { PlantSummary } from '@/features/plant/PlantSummary';
 import { usePlant, useUnarchivePlant } from '@/features/plant/usePlants';
 import { CalendarSection } from '@/features/calendar/CalendarSection';
 import { NotesSection } from '@/features/note/NotesSection';
@@ -41,6 +42,7 @@ export default function PlantDetailScreen() {
   const householdId = state.status === 'selected' ? state.household.id : '';
   const canEdit = state.status === 'selected' && can(state.household.role, 'edit');
   const [section, setSection] = useState<Section>('overview');
+  const headerLocations = useLocations(householdId);
   // 履歴の続きの読み込み。スクロールが下の端に近づいたら、履歴のタブが入れた関数を呼ぶ
   const endReachedRef = useRef<(() => void) | undefined>(undefined);
 
@@ -78,6 +80,15 @@ export default function PlantDetailScreen() {
         <ActivityIndicator color={theme.color.text.secondary} />
       ) : (
         <>
+          {/* タブの上に、植物のアバターと概要（19.4。2026-11-29 にユーザーが決定） */}
+          <PlantSummary
+            plant={plant.data}
+            locationName={
+              plant.data.locationId
+                ? headerLocations.data?.find((l) => l.id === plant.data?.locationId)?.name
+                : undefined
+            }
+          />
           <View style={{ paddingHorizontal: theme.space.lg }}>
             <SegmentedControl
               accessibilityLabel={t('plantDetail.sectionsLabel')}

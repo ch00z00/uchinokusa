@@ -200,7 +200,11 @@
     "species": "種類",
     "location": "置き場所",
     "acquiredOn": "購入日・お迎え日",
-    "unset": "未設定"
+    "unset": "未設定",
+    "summary": {
+      "species": "種類：{{species}}",
+      "location": "置き場所：{{location}}"
+    }
   },
   "settings": {
     "title": "設定",

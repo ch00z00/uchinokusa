@@ -166,6 +166,8 @@ function TodaySections({
         // 選択モードでは、下の「N件を完了」に最後の項目が隠れないように、下に余白を足す
         contentContainerStyle={{
           padding: theme.space.lg,
+          // 「今日」の見出しのすぐ下に日付を出すので、上の余白は詰める（広すぎるとユーザーが指摘）
+          paddingTop: 0,
           gap: theme.space.md,
           paddingBottom: selecting ? barBottom + theme.size.tapMin + theme.space.lg : theme.space.lg,
         }}
