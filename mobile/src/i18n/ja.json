@@ -204,7 +204,11 @@
   },
   "settings": {
     "title": "設定",
-    "signOut": "サインアウト"
+    "signOut": "サインアウト",
+    "provider": {
+      "apple": "Apple でサインイン中",
+      "google": "Google でサインイン中"
+    }
   },
   "invite": {
     "title": "参加の確認",
@@ -281,7 +285,7 @@
       "hint": "表示する世帯を切り替えます"
     },
     "settings": {
-      "title": "世帯の設定"
+      "title": "世帯の管理"
     },
     "form": {
       "name": "世帯名",

@@ -98,12 +98,9 @@ export function TaskCard({
             </AppText>
           </View>
         )}
-        <View style={[styles.titleLine, { gap: theme.space.sm }]}>
-          <AppText variant="headline" style={styles.shrink}>
-            {title}
-          </AppText>
-          {overdueDays > 0 && <OverdueBadge days={overdueDays} />}
-        </View>
+        <AppText variant="headline">{title}</AppText>
+        {/* 期限切れは、植物名の下の行に出す（名前の長さで位置が変わらないように。19.4） */}
+        {overdueDays > 0 && <OverdueBadge days={overdueDays} />}
         <AppText variant="subheadline" color="secondary">
           {meta}
         </AppText>
@@ -117,8 +114,6 @@ export function TaskCard({
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'flex-start' },
   main: { flex: 1 },
-  titleLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  shrink: { flexShrink: 1 },
   trailing: { alignSelf: 'center' },
   icon: { alignItems: 'center', justifyContent: 'center' },
 });
