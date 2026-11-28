@@ -1,6 +1,6 @@
-import { router, Stack } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
@@ -8,28 +8,61 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
-import { headerRightIconButton } from '@/components/HeaderIconButton';
 import { useHeaderHitArea } from '@/components/HeaderTextButton';
 import { ListRow } from '@/components/ListRow';
 import { RoleBadge } from '@/components/RoleBadge';
 import { useMe } from '@/features/account/useMe';
 import { leaveDecision } from '@/features/household/leave';
 import { can } from '@/features/household/permissions';
-import { useManagedHousehold } from '@/features/household/useManagedHousehold';
-import { useDeleteHousehold, useMembers, useRemoveMember, type Household } from '@/features/household/useHouseholds';
+import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
+import {
+  useDeleteHousehold,
+  useHouseholds,
+  useMembers,
+  useRemoveMember,
+  type Household,
+} from '@/features/household/useHouseholds';
 import { useLocations } from '@/features/location/useLocations';
 import { useArchivedPlants, usePlants } from '@/features/plant/usePlants';
 import { confirm, notify } from '@/lib/confirm';
 import { formatDayWithYear, toDayString } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
-// HH-01 世帯の管理（19.4）。設定（SET-01）の世帯のカードから、その世帯を指定して開く（表示中の世帯は切り替えない）。
-// 上から、概要・メンバー・世帯の情報・退出か削除のカードを並べる
-export default function HouseholdSettingsScreen() {
-  const household = useManagedHousehold();
-  // 世帯を抜けた・消えたあとは、設定へ戻る（dismissTo）か、(app) のレイアウトがほかの世帯へ移す
-  if (!household) return null;
-  return <HouseholdSettings key={household.id} household={household} />;
+// HH-01 世帯の管理（19.4）。設定（SET-01）の「世帯の管理」から開き、参加中のすべての世帯を開閉できるカードで並べる。
+// 世帯の見出しのカードを押すと開き、中にメンバー・世帯の情報・削除か退出を出す。最初は表示中の世帯（householdId があればその世帯）を開く
+export default function HouseholdsScreen() {
+  const theme = useTheme();
+  const { householdId } = useLocalSearchParams<{ householdId?: string }>();
+  const { state } = useSelectedHousehold();
+  const households = useHouseholds();
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    () => new Set([householdId ?? (state.status === 'selected' ? state.household.id : '')]),
+  );
+  const toggle = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      // 世帯と世帯の間は space/xl。1つの世帯の中のカードの間は space/md（半分でよいとユーザーが指摘）
+      contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.xl }}
+    >
+      {households.isPending && <ActivityIndicator color={theme.color.text.secondary} />}
+      {households.data?.map((household) => (
+        <HouseholdSection
+          key={household.id}
+          household={household}
+          expanded={expanded.has(household.id)}
+          onToggle={() => toggle(household.id)}
+        />
+      ))}
+    </ScrollView>
+  );
 }
 
 /** 角丸のカード（一覧のカードと同じ見た目）。中に行を並べるときは、行の区切りの線をカードの中に収める */
@@ -87,7 +120,97 @@ function CardHeader({ title, action }: { title: string; action?: ReactNode }) {
   );
 }
 
-function HouseholdSettings({ household }: { household: Household }) {
+/** 世帯の見出しのカード（押すと開閉）と、開いているときの中身 */
+function HouseholdSection({
+  household,
+  expanded,
+  onToggle,
+}: {
+  household: Household;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const theme = useTheme();
+  const hitArea = useHeaderHitArea();
+  const isOwner = can(household.role, 'manageHousehold');
+  return (
+    <View style={{ gap: theme.space.md }}>
+      <Card>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={onToggle}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.space.md,
+            padding: theme.space.lg,
+            backgroundColor: pressed ? theme.color.bg.subtle : undefined,
+          })}
+        >
+          <View
+            style={{
+              width: theme.size.icon.xl,
+              height: theme.size.icon.xl,
+              borderRadius: theme.radius.full,
+              backgroundColor: theme.color.accent.subtle,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <SymbolView
+              name={{ ios: 'house', android: 'home' }}
+              size={theme.size.icon.md}
+              tintColor={theme.color.accent.default}
+              style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            />
+          </View>
+          {/* 世帯名と自分のロールを両端に（justify between） */}
+          <AppText variant="title3" numberOfLines={2} style={{ flex: 1 }}>
+            {household.name}
+          </AppText>
+          {/* Badge は上に寄せる作りなので、包んで上下の中央にそろえる */}
+          <View style={{ alignSelf: 'center' }}>
+            <RoleBadge role={household.role} />
+          </View>
+          {/* 世帯名と地域の変更はオーナーだけ（要件2-5、4-2）。開いているときに、鉛筆のボタンでモーダルを開く */}
+          {expanded && isOwner && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('household.edit.open')}
+              style={hitArea}
+              onPress={() =>
+                router.push({ pathname: '/settings/household/edit', params: { householdId: household.id } })
+              }
+            >
+              <SymbolView
+                name={{ ios: 'pencil', android: 'edit' }}
+                size={theme.size.icon.md}
+                tintColor={theme.color.accent.default}
+                style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+              />
+            </Pressable>
+          )}
+          <SymbolView
+            name={{ ios: expanded ? 'chevron.up' : 'chevron.down', android: expanded ? 'expand_less' : 'expand_more' }}
+            size={theme.size.icon.sm}
+            tintColor={theme.color.text.tertiary}
+            style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+        </Pressable>
+      </Card>
+      {/* 開いている世帯だけ、メンバーなどを取りに行く */}
+      {expanded && <HouseholdDetail household={household} />}
+    </View>
+  );
+}
+
+function HouseholdDetail({ household }: { household: Household }) {
   const { t } = useTranslation();
   const theme = useTheme();
   const hitArea = useHeaderHitArea();
@@ -146,59 +269,7 @@ function HouseholdSettings({ household }: { household: Household }) {
   const archivedCount = archived.data?.length ?? 0;
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      // カードの間は space/md（はじめは space/xl。半分でよいとユーザーが指摘）
-      contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.md }}
-    >
-      {/* 世帯名と地域の変更はオーナーだけ（要件2-5、4-2）。ヘッダーの「編集」から開くモーダルで行う */}
-      <Stack.Screen
-        options={
-          isOwner
-            ? headerRightIconButton({
-                label: t('household.edit.open'),
-                symbol: { ios: 'pencil', android: 'edit' },
-                tintColor: theme.color.accent.default,
-                prominent: false,
-                onPress: () => router.push({ pathname: '/settings/household/edit', params }),
-              })
-            : {}
-        }
-      />
-
-      {/* 1. 概要 */}
-      <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.md, padding: theme.space.lg }}>
-          <View
-            style={{
-              width: theme.size.icon.xl,
-              height: theme.size.icon.xl,
-              borderRadius: theme.radius.full,
-              backgroundColor: theme.color.accent.subtle,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <SymbolView
-              name={{ ios: 'house', android: 'home' }}
-              size={theme.size.icon.md}
-              tintColor={theme.color.accent.default}
-              style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
-          </View>
-          {/* 世帯名と自分のロールを両端に（justify between） */}
-          <AppText variant="title3" numberOfLines={2} style={{ flex: 1 }}>
-            {household.name}
-          </AppText>
-          {/* Badge は上に寄せる作りなので、包んで上下の中央にそろえる */}
-          <View style={{ alignSelf: 'center' }}>
-            <RoleBadge role={household.role} />
-          </View>
-        </View>
-      </Card>
-
+    <>
       {/* 2. メンバー（HH-02 をここに入れた）。見出しと「メンバー追加」もカードの中に置く */}
       <View style={{ gap: theme.space.sm }}>
         <Card>
@@ -329,6 +400,6 @@ function HouseholdSettings({ household }: { household: Household }) {
           </AppText>
         )}
       </View>
-    </ScrollView>
+    </>
   );
 }

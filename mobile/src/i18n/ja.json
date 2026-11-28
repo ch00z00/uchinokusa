@@ -208,8 +208,7 @@
     "provider": {
       "apple": "Apple でサインイン中",
       "google": "Google でサインイン中"
-    },
-    "current": "表示中"
+    }
   },
   "invite": {
     "title": "参加の確認",
@@ -286,7 +285,8 @@
       "hint": "表示する世帯を切り替えます"
     },
     "settings": {
-      "title": "世帯の管理"
+      "title": "世帯の管理",
+      "lead": "参加中の世帯を設定できます"
     },
     "form": {
       "name": "世帯名",
