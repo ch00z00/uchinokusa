@@ -46,14 +46,26 @@ export default function SettingsScreen() {
         <ListRow
           card
           leading={
-            <SymbolView
-              name={{ ios: 'house', android: 'home' }}
-              size={theme.size.icon.md}
-              tintColor={theme.color.accent.default}
-              style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
+            // 家のアイコンは、プロフィールのアバターと同じ accent/subtle の円に入れる
+            <View
+              style={{
+                width: theme.size.icon.xl,
+                height: theme.size.icon.xl,
+                borderRadius: theme.radius.full,
+                backgroundColor: theme.color.accent.subtle,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <SymbolView
+                name={{ ios: 'house', android: 'home' }}
+                size={theme.size.icon.md}
+                tintColor={theme.color.accent.default}
+                style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              />
+            </View>
           }
           title={t('household.settings.title')}
           subtitle={state.household.name}
