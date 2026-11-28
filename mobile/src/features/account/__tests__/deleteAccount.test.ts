@@ -1,6 +1,6 @@
 import { ApiError } from '@/api/errors';
 
-import { classifyDeleteError } from '../deleteAccount';
+import { classifyDeleteError } from '../deleteError';
 
 describe('classifyDeleteError', () => {
   it('唯一のオーナーの世帯があれば、その世帯を返す（要件1-7）', () => {

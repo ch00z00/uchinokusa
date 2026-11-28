@@ -7,7 +7,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
 import { useToast } from '@/components/Toast';
-import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
+import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import { locationToForm, type Location } from '@/features/location/locationValidation';
 import { LocationForm } from '@/features/location/LocationForm';
 import { useDeleteLocation, useLocations, useUpdateLocation } from '@/features/location/useLocations';
@@ -19,12 +19,13 @@ export default function EditLocationScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state } = useSelectedHousehold();
-  const householdId = state.status === 'selected' ? state.household.id : '';
+  // 設定の置き場所の一覧から開いたときは、その世帯（householdId）。植物の登録から開いたときは、表示中の世帯
+  const managed = useManagedHousehold();
+  const householdId = managed?.id ?? '';
   // 一覧と同じ取得を使う（一覧から開くので、ふつうは取得済み）
   const locations = useLocations(householdId);
 
-  if (state.status !== 'selected') return null;
+  if (!managed) return null;
   const location = locations.data?.find((l) => l.id === id);
   if (location) return <EditLocation key={location.id} householdId={householdId} location={location} />;
 

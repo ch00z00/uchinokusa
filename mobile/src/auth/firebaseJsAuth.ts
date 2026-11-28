@@ -9,6 +9,7 @@ import {
   type Auth,
   type AuthCredential,
   type AuthProvider,
+  type User,
   type UserCredential,
 } from 'firebase/auth';
 
@@ -43,6 +44,14 @@ export function emulatorCredential(provider: AuthProviderId): AuthCredential {
 }
 
 /** Firebase の JS SDK で認証する（ブラウザと、14.4 までの iOS / Android） */
+/** サインインに使ったプロバイダ（Apple / Google）。ほかは null */
+function providerOf(user: User): AuthProviderId | null {
+  const providerId = user.providerData[0]?.providerId;
+  if (providerId === 'apple.com') return 'apple';
+  if (providerId === 'google.com') return 'google';
+  return null;
+}
+
 export function createFirebaseJsAuthClient(params: {
   createAuth: (app: FirebaseApp) => Auth;
   signInWithProvider: ProviderSignIn;
@@ -59,7 +68,9 @@ export function createFirebaseJsAuthClient(params: {
 
   return {
     onAuthStateChanged: (listener) =>
-      onAuthStateChanged(auth, (user) => listener(user ? { uid: user.uid, displayName: user.displayName } : null)),
+      onAuthStateChanged(auth, (user) =>
+        listener(user ? { uid: user.uid, displayName: user.displayName, provider: providerOf(user) } : null),
+      ),
     getIdToken: async (forceRefresh) => (auth.currentUser ? auth.currentUser.getIdToken(forceRefresh) : null),
     signIn: async (provider): Promise<SignInResult> => {
       try {
@@ -71,12 +82,7 @@ export function createFirebaseJsAuthClient(params: {
       }
     },
     signOut: () => signOut(auth),
-    currentProvider: () => {
-      const providerId = auth.currentUser?.providerData[0]?.providerId;
-      if (providerId === 'apple.com') return 'apple';
-      if (providerId === 'google.com') return 'google';
-      return null;
-    },
+    currentProvider: () => (auth.currentUser ? providerOf(auth.currentUser) : null),
     // JS SDK では Apple の認可コードを受け取れない。14.4 で、OS の Apple のサインイン（expo-apple-authentication）に置き換える
     appleAuthorizationCode: () => Promise.reject(new AppleReauthUnavailable()),
   };

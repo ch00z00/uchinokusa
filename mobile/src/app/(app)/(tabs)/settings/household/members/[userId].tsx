@@ -6,7 +6,7 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { ListRow } from '@/components/ListRow';
 import { normalizeRole } from '@/features/household/permissions';
-import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
+import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import {
   useMembers,
   useRemoveMember,
@@ -21,8 +21,7 @@ import { useTheme } from '@/theme';
 // HH-02 のメンバーの操作（オーナーだけが開く）：ロールの変更、オーナー権限の移譲、世帯から外す
 export default function MemberScreen() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
-  const { state } = useSelectedHousehold();
-  const household = state.status === 'selected' ? state.household : null;
+  const household = useManagedHousehold() ?? null;
   const members = useMembers(household?.id ?? '');
   const member = members.data?.find((m) => m.userId === userId);
   if (!household || !member) return null;
@@ -46,7 +45,10 @@ function MemberActions({ household, member }: { household: Household; member: Me
       cancelLabel: t('common.cancel'),
     });
     // 移したあとは編集者になり、メンバーの操作はできなくなるので、世帯の設定に戻る
-    if (ok) transfer.mutate(member.userId, { onSuccess: () => router.dismissTo('/settings/household') });
+    if (ok)
+      transfer.mutate(member.userId, {
+        onSuccess: () => router.dismissTo({ pathname: '/settings/household', params: { householdId: household.id } }),
+      });
   };
 
   const removeMember = async () => {

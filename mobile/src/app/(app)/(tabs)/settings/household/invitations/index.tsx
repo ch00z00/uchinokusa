@@ -6,7 +6,7 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
-import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
+import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import { useInvitations, useRevokeInvitation, type Invitation } from '@/features/invitation/useInvitations';
 import { confirm } from '@/lib/confirm';
 import { formatDate } from '@/lib/formatDate';
@@ -14,9 +14,9 @@ import { useTheme } from '@/theme';
 
 // INV-03 招待の一覧と取り消し（要件3-7）。オーナーだけが、世帯の設定（HH-01）から開く
 export default function InvitationsScreen() {
-  const { state } = useSelectedHousehold();
-  if (state.status !== 'selected') return null;
-  return <Invitations householdId={state.household.id} />;
+  const household = useManagedHousehold();
+  if (!household) return null;
+  return <Invitations householdId={household.id} />;
 }
 
 function Invitations({ householdId }: { householdId: string }) {
@@ -83,7 +83,10 @@ function Invitations({ householdId }: { householdId: string }) {
       contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.xl }}
     >
       <View style={{ paddingHorizontal: theme.space.lg }}>
-        <Button title={t('invitations.new')} onPress={() => router.push('/settings/household/invitations/new')} />
+        <Button
+          title={t('invitations.new')}
+          onPress={() => router.push({ pathname: '/settings/household/invitations/new', params: { householdId } })}
+        />
       </View>
       {list}
       {revoke.isError && (

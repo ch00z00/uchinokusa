@@ -8,7 +8,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
 import { QRCodeView } from '@/components/QRCodeView';
-import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
+import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import { useCreateInvitation, type CreatedInvitation, type InvitableRole } from '@/features/invitation/useInvitations';
 import { formatDate } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
@@ -16,9 +16,9 @@ import { useTheme } from '@/theme';
 // INV-01 招待の作成 → INV-02 招待の共有（要件3-1、3-2）。
 // 招待リンクの URL は作成のときにしか受け取れないので、作ったら同じモーダルのまま共有の表示に切り替える
 export default function NewInvitationScreen() {
-  const { state } = useSelectedHousehold();
-  if (state.status !== 'selected') return null;
-  return <NewInvitation householdId={state.household.id} householdName={state.household.name} />;
+  const household = useManagedHousehold();
+  if (!household) return null;
+  return <NewInvitation householdId={household.id} householdName={household.name} />;
 }
 
 function NewInvitation({ householdId, householdName }: { householdId: string; householdName: string }) {

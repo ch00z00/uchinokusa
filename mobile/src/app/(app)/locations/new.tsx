@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView } from 'react-native';
 
 import { useToast } from '@/components/Toast';
-import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
+import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import { emptyLocationForm } from '@/features/location/locationValidation';
 import { LocationForm } from '@/features/location/LocationForm';
 import { notifyLocationCreated } from '@/features/location/newLocationFlow';
@@ -12,9 +12,10 @@ import { useTheme } from '@/theme';
 
 // LOC-02 置き場所の作成（要件7-1、7-2）。置き場所の一覧（LOC-01）と、植物の登録・編集の置き場所の欄から開くモーダル
 export default function NewLocationScreen() {
-  const { state } = useSelectedHousehold();
-  if (state.status !== 'selected') return null;
-  return <NewLocation householdId={state.household.id} />;
+  // 設定の置き場所の一覧から開いたときは、その世帯（householdId）。植物の登録から開いたときは、表示中の世帯
+  const household = useManagedHousehold();
+  if (!household) return null;
+  return <NewLocation householdId={household.id} />;
 }
 
 function NewLocation({ householdId }: { householdId: string }) {

@@ -5,10 +5,17 @@ import { router } from 'expo-router';
 let onCreated: ((locationId: string) => void) | null = null;
 
 /** 置き場所の追加を開く。replace なら、今の画面（選択肢のシート）を置き換える */
-export function openNewLocation(options: { onCreated?: (locationId: string) => void; replace?: boolean } = {}): void {
+export function openNewLocation(
+  options: { onCreated?: (locationId: string) => void; replace?: boolean; householdId?: string } = {},
+): void {
   onCreated = options.onCreated ?? null;
-  if (options.replace) router.replace('/locations/new');
-  else router.push('/locations/new');
+  // 設定から開くときは、管理している世帯を渡す（表示中の世帯とは限らない。19.4）
+  const href = {
+    pathname: '/locations/new' as const,
+    params: options.householdId ? { householdId: options.householdId } : {},
+  };
+  if (options.replace) router.replace(href);
+  else router.push(href);
 }
 
 /** 作った置き場所を、開いた欄に返す */

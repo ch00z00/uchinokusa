@@ -1,34 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { api, unwrap } from '@/api';
-import type { components } from '@/api/schema';
-import { ApiError } from '@/api/errors';
 import { authClient } from '@/auth/authClient';
 import { performSignOut } from '@/auth/signOut';
 import { clearPendingInvite } from '@/features/invitation/pendingInvite';
 import { clearAppStorage } from '@/lib/deviceStorage';
 
-export type HouseholdSummary = components['schemas']['HouseholdSummary'];
-
-export type DeleteError =
-  /** ほかにメンバーのいる世帯の唯一のオーナー。先にオーナー権限を移す（要件1-7） */
-  | { kind: 'owner_transfer_required'; households: HouseholdSummary[] }
-  /** Apple の認可コードがない・期限切れ。もう一度押して、再認証し直す */
-  | { kind: 'apple_reauth' }
-  | { kind: 'other'; error: unknown };
-
-/** アカウントの削除（DELETE /me）の失敗を、画面の出し分けに分ける */
-export function classifyDeleteError(error: unknown): DeleteError {
-  if (error instanceof ApiError) {
-    if (error.code === 'owner_transfer_required') {
-      const body = error.body as { households?: unknown } | undefined;
-      const households = Array.isArray(body?.households) ? (body.households as HouseholdSummary[]) : [];
-      return { kind: 'owner_transfer_required', households };
-    }
-    if (error.fields.appleAuthorizationCode !== undefined) return { kind: 'apple_reauth' };
-  }
-  return { kind: 'other', error };
-}
+export { classifyDeleteError, type DeleteError, type HouseholdSummary } from './deleteError';
 
 /** Apple の再認証を閉じた。何も知らせずにやめる */
 export class DeleteCancelled extends Error {}

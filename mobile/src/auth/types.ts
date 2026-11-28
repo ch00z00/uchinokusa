@@ -1,6 +1,8 @@
 export type AuthUser = {
   uid: string;
   displayName: string | null;
+  /** サインインに使ったプロバイダ（設定のプロフィールに出す。19.4） */
+  provider: AuthProviderId | null;
 };
 
 export type AuthProviderId = 'apple' | 'google';

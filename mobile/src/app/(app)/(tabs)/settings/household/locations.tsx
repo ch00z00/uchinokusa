@@ -7,7 +7,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
 import { can } from '@/features/household/permissions';
-import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
+import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import type { Household } from '@/features/household/useHouseholds';
 import { locationSummaryKeys } from '@/features/location/locationValidation';
 import { openNewLocation } from '@/features/location/newLocationFlow';
@@ -16,9 +16,10 @@ import { useTheme } from '@/theme';
 
 // LOC-01 置き場所の一覧（要件7）。世帯の設定（HH-01）から開く
 export default function LocationsScreen() {
-  const { state } = useSelectedHousehold();
-  if (state.status !== 'selected') return null;
-  return <Locations household={state.household} />;
+  // 設定で管理している世帯（表示中の世帯とは限らない。19.4）
+  const household = useManagedHousehold();
+  if (!household) return null;
+  return <Locations household={household} />;
 }
 
 function Locations({ household }: { household: Household }) {
@@ -47,7 +48,13 @@ function Locations({ household }: { household: Household }) {
               detail={t('location.list.plantCount', { n: location.plantCount })}
               navigates={canEdit}
               onPress={
-                canEdit ? () => router.push({ pathname: '/locations/[id]', params: { id: location.id } }) : undefined
+                canEdit
+                  ? () =>
+                      router.push({
+                        pathname: '/locations/[id]',
+                        params: { id: location.id, householdId: household.id },
+                      })
+                  : undefined
               }
             />
           ))}
@@ -71,7 +78,7 @@ function Locations({ household }: { household: Household }) {
     >
       {canEdit && (
         <View style={{ paddingHorizontal: theme.space.lg }}>
-          <Button title={t('location.list.add')} onPress={() => openNewLocation()} />
+          <Button title={t('location.list.add')} onPress={() => openNewLocation({ householdId: household.id })} />
         </View>
       )}
       {list}

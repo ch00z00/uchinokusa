@@ -1,46 +1,67 @@
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
+import { Avatar } from '@/components/Avatar';
+import { headerRightTextButton, useHeaderHitArea } from '@/components/HeaderTextButton';
 import { ListRow } from '@/components/ListRow';
 import { RoleBadge } from '@/components/RoleBadge';
-import { useToast } from '@/components/Toast';
 import { useMe } from '@/features/account/useMe';
-import { HouseholdForm } from '@/features/household/HouseholdForm';
 import { leaveDecision } from '@/features/household/leave';
 import { can } from '@/features/household/permissions';
-import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
-import {
-  useDeleteHousehold,
-  useMembers,
-  useRemoveMember,
-  useUpdateHousehold,
-  type Household,
-} from '@/features/household/useHouseholds';
+import { useManagedHousehold } from '@/features/household/useManagedHousehold';
+import { useDeleteHousehold, useMembers, useRemoveMember, type Household } from '@/features/household/useHouseholds';
+import { useLocations } from '@/features/location/useLocations';
+import { useArchivedPlants, usePlants } from '@/features/plant/usePlants';
 import { confirm, notify } from '@/lib/confirm';
+import { formatDayWithYear, toDayString } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
-// HH-01 世帯の設定（選択中の世帯）。設定のトップ（SET-01）から開く
+// HH-01 世帯の管理（19.4）。設定（SET-01）の世帯のカードから、その世帯を指定して開く（表示中の世帯は切り替えない）。
+// 上から、概要・メンバー・世帯の情報・退出か削除のカードを並べる
 export default function HouseholdSettingsScreen() {
-  const { state } = useSelectedHousehold();
-  // 世帯を抜けたあとは、(app) のレイアウトがほかの世帯かはじめての選択に移す
-  if (state.status !== 'selected') return null;
-  // 世帯が変わったら、入力を初期化する
-  return <HouseholdSettings key={state.household.id} household={state.household} />;
+  const household = useManagedHousehold();
+  // 世帯を抜けた・消えたあとは、設定へ戻る（dismissTo）か、(app) のレイアウトがほかの世帯へ移す
+  if (!household) return null;
+  return <HouseholdSettings key={household.id} household={household} />;
+}
+
+/** 角丸のカード（一覧のカードと同じ見た目）。中に行を並べるときは、行の区切りの線をカードの中に収める */
+function Card({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        marginHorizontal: theme.space.lg,
+        borderRadius: theme.radius.lg,
+        borderWidth: theme.borderWidth.hairline,
+        borderColor: theme.color.border.subtle,
+        backgroundColor: theme.color.bg.surface,
+        overflow: 'hidden',
+      }}
+    >
+      {children}
+    </View>
+  );
 }
 
 function HouseholdSettings({ household }: { household: Household }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const hitArea = useHeaderHitArea();
   const me = useMe();
   const members = useMembers(household.id);
-  const update = useUpdateHousehold(household.id);
+  const plants = usePlants(household.id, '');
+  const archived = useArchivedPlants(household.id);
+  const locations = useLocations(household.id);
   const remove = useRemoveMember(household.id);
   const deleteHousehold = useDeleteHousehold(household.id);
   const isOwner = can(household.role, 'manageHousehold');
-  const toast = useToast();
+  const params = { householdId: household.id };
 
   const leave = async () => {
     if (!members.data || !me.data) return;
@@ -53,7 +74,7 @@ function HouseholdSettings({ household }: { household: Household }) {
         confirmLabel: t('household.transfer.title'),
         cancelLabel: t('common.cancel'),
       });
-      if (go) router.push('/settings/household/transfer');
+      if (go) router.push({ pathname: '/settings/household/transfer', params });
       return;
     }
     if (decision === 'deleteRequired') {
@@ -82,82 +103,181 @@ function HouseholdSettings({ household }: { household: Household }) {
   };
 
   const actionError = remove.error ?? deleteHousehold.error;
+  const region = [household.regionPrefecture, household.regionCity].filter(Boolean).join(' ');
+  const plantCount = plants.data?.length;
+  const archivedCount = archived.data?.length ?? 0;
 
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="interactive"
       contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.xl }}
     >
-      <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.sm }}>
-        <RoleBadge role={household.role} />
-        {isOwner ? (
-          <HouseholdForm
-            initial={{
-              name: household.name,
-              regionPrefecture: household.regionPrefecture ?? '',
-              regionCity: household.regionCity ?? '',
+      {/* 世帯名と地域の変更はオーナーだけ（要件2-5、4-2）。ヘッダーの「編集」から開くモーダルで行う */}
+      <Stack.Screen
+        options={
+          isOwner
+            ? headerRightTextButton({
+                title: t('household.edit.open'),
+                onPress: () => router.push({ pathname: '/settings/household/edit', params }),
+              })
+            : {}
+        }
+      />
+
+      {/* 1. 概要 */}
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.md, padding: theme.space.lg }}>
+          <View
+            style={{
+              width: theme.size.icon.xl,
+              height: theme.size.icon.xl,
+              borderRadius: theme.radius.full,
+              backgroundColor: theme.color.accent.subtle,
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
-            submitLabel={t('common.save')}
-            pending={update.isPending}
-            error={update.error}
-            // 地域は空文字を送ると未設定に戻る
-            onSubmit={(value) => update.mutate(value, { onSuccess: () => toast.show(t('common.saved')) })}
-          />
-        ) : (
-          // 世帯の情報の変更はオーナーだけ（要件2-5、4-2）。ほかのロールには見せるだけ
-          <View style={{ gap: theme.space.xs }}>
-            <AppText variant="title3">{household.name}</AppText>
-            <AppText color="secondary">
-              {[household.regionPrefecture, household.regionCity].filter(Boolean).join(' ') ||
-                t('household.form.regionUnset')}
-            </AppText>
+          >
+            <SymbolView
+              name={{ ios: 'house', android: 'home' }}
+              size={theme.size.icon.md}
+              tintColor={theme.color.accent.default}
+              style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            />
           </View>
-        )}
+          <View style={{ flex: 1, gap: theme.space.xs }}>
+            <AppText variant="title3" numberOfLines={2}>
+              {household.name}
+            </AppText>
+            <RoleBadge role={household.role} />
+          </View>
+        </View>
+      </Card>
+
+      {/* 2. メンバー（HH-02 をここに入れた） */}
+      <View style={{ gap: theme.space.sm }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: theme.space.lg,
+          }}
+        >
+          <AppText variant="headline">{t('household.members.title')}</AppText>
+          {/* 招待はオーナーだけ（要件3-1、4-2） */}
+          {isOwner && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('household.members.add')}
+              style={hitArea}
+              onPress={() => router.push({ pathname: '/settings/household/invitations/new', params })}
+            >
+              <SymbolView
+                name={{ ios: 'person.badge.plus', android: 'person_add' }}
+                size={theme.size.icon.md}
+                tintColor={theme.color.accent.default}
+                style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
+              />
+            </Pressable>
+          )}
+        </View>
+        <Card>
+          {members.isPending && (
+            <ActivityIndicator color={theme.color.text.secondary} style={{ padding: theme.space.lg }} />
+          )}
+          {members.isError && (
+            <AppText color="secondary" style={{ padding: theme.space.lg }}>
+              {t(errorMessageKey(members.error))}
+            </AppText>
+          )}
+          {members.data?.map((member) => {
+            const self = member.userId === me.data?.id;
+            return (
+              <ListRow
+                key={member.userId}
+                leading={<Avatar name={member.displayName} />}
+                title={self ? t('household.members.self', { name: member.displayName }) : member.displayName}
+                accessory={<RoleBadge role={member.role} />}
+                navigates={isOwner && !self}
+                onPress={
+                  isOwner && !self
+                    ? () =>
+                        router.push({
+                          pathname: '/settings/household/members/[userId]',
+                          params: { userId: member.userId, ...params },
+                        })
+                    : undefined
+                }
+              />
+            );
+          })}
+          {isOwner && (
+            <ListRow
+              title={t('invitations.title')}
+              navigates
+              onPress={() => router.push({ pathname: '/settings/household/invitations', params })}
+            />
+          )}
+        </Card>
+        <AppText variant="footnote" color="secondary" style={{ paddingHorizontal: theme.space.lg }}>
+          {t('household.members.rolesHelp')}
+        </AppText>
       </View>
 
-      <View>
-        <ListRow
-          title={t('household.members.title')}
-          detail={members.data ? String(members.data.length) : undefined}
-          navigates
-          onPress={() => router.push('/settings/household/members')}
-        />
-        {/* 招待はオーナーだけ（要件3-1、4-2） */}
-        {isOwner && (
+      {/* 3. 世帯の情報 */}
+      <View style={{ gap: theme.space.sm }}>
+        <AppText variant="headline" style={{ paddingHorizontal: theme.space.lg }}>
+          {t('household.info.title')}
+        </AppText>
+        <Card>
           <ListRow
-            title={t('invitations.title')}
-            navigates
-            onPress={() => router.push('/settings/household/invitations')}
+            title={t('household.info.plants')}
+            detail={
+              plantCount === undefined
+                ? ''
+                : archivedCount > 0
+                  ? t('household.info.plantsWithArchived', { count: plantCount, archived: archivedCount })
+                  : String(plantCount)
+            }
           />
-        )}
-        {/* 置き場所（LOC-01）。閲覧者も一覧は見られるので、全員に出す（2026-11-20） */}
-        <ListRow
-          title={t('location.list.title')}
-          navigates
-          onPress={() => router.push('/settings/household/locations')}
-        />
+          {/* 置き場所（LOC-01）。閲覧者も一覧は見られるので、全員に出す（2026-11-20） */}
+          <ListRow
+            title={t('location.list.title')}
+            detail={locations.data ? String(locations.data.length) : ''}
+            navigates
+            onPress={() => router.push({ pathname: '/settings/household/locations', params })}
+          />
+          <ListRow title={t('household.info.region')} detail={region || t('plantDetail.unset')} />
+          <ListRow
+            title={t('household.info.createdOn')}
+            detail={formatDayWithYear(toDayString(new Date(household.createdAt)))}
+          />
+        </Card>
       </View>
 
-      <View>
-        {members.isPending && <ActivityIndicator color={theme.color.text.secondary} />}
-        <ListRow
-          title={t('household.leave.action')}
-          destructive
-          disabled={!members.data || !me.data || remove.isPending}
-          onPress={() => void leave()}
-        />
-        {isOwner && (
+      {/* 4. 退出か削除。オーナーは削除、ほかのロールは退出（オーナーが抜けるときは、先にオーナー権限を移す） */}
+      <View style={{ gap: theme.space.sm }}>
+        {isOwner ? (
           <ListRow
+            card
             title={t('household.delete.action')}
             destructive
             disabled={deleteHousehold.isPending}
             onPress={() => void destroy()}
           />
+        ) : (
+          <ListRow
+            card
+            title={t('household.leave.action')}
+            destructive
+            disabled={!members.data || !me.data || remove.isPending}
+            onPress={() => void leave()}
+          />
         )}
         {actionError && (
-          <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
+          <AppText variant="footnote" color="danger" style={{ paddingHorizontal: theme.space.lg }}>
             {t(errorMessageKey(actionError))}
           </AppText>
         )}
