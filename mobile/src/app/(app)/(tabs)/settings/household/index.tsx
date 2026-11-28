@@ -49,8 +49,8 @@ export default function HouseholdsScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      // 世帯と世帯の間は space/xl。1つの世帯の中のカードの間は space/md（半分でよいとユーザーが指摘）
-      contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.xl }}
+      // 世帯と世帯の間は space/lg。1つの世帯の中のカードの間は space/md（半分でよいとユーザーが指摘）
+      contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.lg }}
     >
       {households.isPending && <ActivityIndicator color={theme.color.text.secondary} />}
       {households.data?.map((household) => (
@@ -135,7 +135,17 @@ function HouseholdSection({
   const hitArea = useHeaderHitArea();
   const isOwner = can(household.role, 'manageHousehold');
   return (
-    <View style={{ gap: theme.space.md }}>
+    // 1つの世帯（見出しと中身）を、bg/subtle の角丸の枠で囲んで、まとまりを見せる（2026-11-29 にユーザーが決定）。
+    // 中のカードは左右に space/lg を空けているので、枠は画面の端から space/sm にし、カードを枠の中に収める
+    <View
+      style={{
+        gap: theme.space.md,
+        marginHorizontal: theme.space.sm,
+        paddingVertical: theme.space.md,
+        borderRadius: theme.radius.lg,
+        backgroundColor: theme.color.bg.subtle,
+      }}
+    >
       <Card>
         <Pressable
           accessibilityRole="button"
