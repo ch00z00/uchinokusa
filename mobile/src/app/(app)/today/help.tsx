@@ -26,12 +26,36 @@ export default function TodayHelpScreen() {
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: theme.space.lg, gap: theme.space.lg }}
+      contentContainerStyle={{ padding: theme.space.lg, gap: theme.space.sm }}
     >
-      <AppText color="secondary">{t('today.help.lead')}</AppText>
+      <AppText color="secondary" style={{ paddingBottom: theme.space.sm }}>
+        {t('today.help.lead')}
+      </AppText>
       {actions.map((action) => (
-        <View key={action.key} style={{ gap: theme.space.sm }}>
-          <View style={{ flexDirection: 'row', gap: theme.space.md }}>
+        // 各アクションを、地のあるカードにする（シートは背景が透けるので、文字を読みやすくする。2026-11-30 にユーザーが決定）
+        <View
+          key={action.key}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: theme.space.md,
+            padding: theme.space.lg,
+            borderRadius: theme.radius.lg,
+            borderWidth: theme.borderWidth.hairline,
+            borderColor: theme.color.border.subtle,
+            backgroundColor: theme.color.bg.surface,
+          }}
+        >
+          <View
+            style={{
+              width: theme.size.icon.xl,
+              height: theme.size.icon.xl,
+              borderRadius: theme.radius.full,
+              backgroundColor: theme.color.accent.subtle,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
             <SymbolView
               name={{ ios: action.ios, android: action.android }}
               size={theme.size.icon.md}
@@ -40,10 +64,12 @@ export default function TodayHelpScreen() {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             />
-            <View style={{ flex: 1, gap: theme.space.xs }}>
-              <AppText variant="headline">{t(menuTitle[action.key])}</AppText>
-              <AppText color="secondary">{t(`today.help.${action.key}`)}</AppText>
-            </View>
+          </View>
+          <View style={{ flex: 1, gap: theme.space.xs }}>
+            <AppText variant="headline">{t(menuTitle[action.key])}</AppText>
+            <AppText variant="subheadline" color="secondary">
+              {t(`today.help.${action.key}`)}
+            </AppText>
           </View>
         </View>
       ))}
