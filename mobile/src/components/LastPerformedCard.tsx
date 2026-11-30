@@ -6,7 +6,7 @@ import { daysBetween, formatDay } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
-import { CareKindIcon } from './CareKindIcon';
+import { CareKindCircle } from './CareKindCircle';
 
 type Props = {
   kind: CareKind;
@@ -41,8 +41,8 @@ export function LastPerformedCard({ kind, title, performedOn, today }: Props) {
         backgroundColor: theme.color.bg.surface,
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
-        <CareKindIcon kind={kind} size="sm" />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+        <CareKindCircle kind={kind} size="sm" />
         <AppText variant="subheadline">{title}</AppText>
       </View>
       <AppText variant="headline">{formatDay(performedOn)}</AppText>
