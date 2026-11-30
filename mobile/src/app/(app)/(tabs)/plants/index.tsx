@@ -83,6 +83,8 @@ function Plants({ household }: { household: Household }) {
         options={{
           // OS のヘッダーの検索バー（名前での検索。ひらがな・カタカナなどを区別しない探し方は API に任せる）
           headerSearchBarOptions: {
+            // スクロールしなくても、最初から検索バーを出す（2026-11-30 にユーザーが決定）
+            hideWhenScrolling: false,
             placeholder: t('plants.list.searchPlaceholder'),
             onChangeText: (e) => setQuery(e.nativeEvent.text),
             onCancelButtonPress: () => setQuery(''),

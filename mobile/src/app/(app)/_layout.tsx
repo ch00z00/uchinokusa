@@ -118,7 +118,8 @@ function AppStack() {
         options={{
           title: t('today.help.title'),
           presentation: 'formSheet',
-          sheetAllowedDetents: [0.75, 1],
+          // 図まで見えるよう、はじめから上まで開く（2026-11-30 にユーザーが決定）
+          sheetAllowedDetents: [1],
           sheetGrabberVisible: true,
         }}
       />

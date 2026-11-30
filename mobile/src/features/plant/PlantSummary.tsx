@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
+import { formatDayWithYear } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
 import type { Plant } from './plantList';
@@ -15,7 +16,7 @@ type Props = {
 
 /**
  * 植物の詳細（PLANT-10）のタブの上に置く、植物のまとめ（foundations.md の 5章の PlantSummary。19.4）。
- * 左に植物のアバター（写真がない MVP の代わりに、葉のアイコンの円）、右に名前と、種類・置き場所
+ * 左に植物のアバター（写真がない MVP の代わりに、葉のアイコンの円）、右に名前と、種類・置き場所・お迎え日
  */
 export function PlantSummary({ plant, locationName }: Props) {
   const { t } = useTranslation();
@@ -54,6 +55,11 @@ export function PlantSummary({ plant, locationName }: Props) {
         </AppText>
         <AppText variant="subheadline" color="secondary" numberOfLines={1}>
           {t('plantDetail.summary.location', { location: locationName ?? t('plants.list.locationUnset') })}
+        </AppText>
+        <AppText variant="subheadline" color="secondary" numberOfLines={1}>
+          {t('plantDetail.summary.acquiredOn', {
+            date: plant.acquiredOn ? formatDayWithYear(plant.acquiredOn) : t('plantDetail.unset'),
+          })}
         </AppText>
       </View>
     </View>

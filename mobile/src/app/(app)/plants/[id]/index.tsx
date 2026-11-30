@@ -25,7 +25,7 @@ import { useSuggestions } from '@/features/suggestion/useSuggestions';
 import { overdueDays } from '@/features/task/careTask';
 import { TaskListItem } from '@/features/task/TaskListItem';
 import { useCareTasks } from '@/features/task/useCareTasks';
-import { formatDate, formatDayWithYear, toDayString } from '@/lib/formatDate';
+import { formatDate, toDayString } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
 // 詳細の中のタブ（2026-11-22 に決定）
@@ -149,21 +149,6 @@ function Overview({ householdId, plant, canEdit }: { householdId: string; plant:
           <ArchivedNotice householdId={householdId} plant={plant} canEdit={canEdit} />
         </View>
       )}
-      {/* 植物の情報は、1つの角丸の枠にまとめる（一覧のカードとそろえる。19.4） */}
-      <View
-        style={{
-          marginHorizontal: theme.space.lg,
-          borderRadius: theme.radius.lg,
-          borderWidth: theme.borderWidth.hairline,
-          borderColor: theme.color.border.subtle,
-          overflow: 'hidden',
-        }}
-      >
-        <ListRow
-          title={t('plantDetail.acquiredOn')}
-          detail={plant.acquiredOn ? formatDayWithYear(plant.acquiredOn) : t('plantDetail.unset')}
-        />
-      </View>
       <View style={{ gap: theme.space.sm }}>
         <AppText variant="headline" style={{ paddingHorizontal: theme.space.lg }}>
           {t('tasks.list.title')}

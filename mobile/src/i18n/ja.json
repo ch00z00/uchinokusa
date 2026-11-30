@@ -215,7 +215,8 @@
     "unset": "未設定",
     "summary": {
       "species": "種類：{{species}}",
-      "location": "置き場所：{{location}}"
+      "location": "置き場所：{{location}}",
+      "acquiredOn": "お迎え日：{{date}}"
     }
   },
   "settings": {
