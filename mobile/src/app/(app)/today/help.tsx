@@ -3,12 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
-import { Button } from '@/components/Button';
-import { SelectionCheck } from '@/components/SelectionCheck';
-import { TaskCard } from '@/components/TaskCard';
 import { useTheme } from '@/theme';
 
-// TODAY-07 長押しでできることの説明（OS のシート。19.4）。今日（TODAY-01）のヘッダーの「ⓘ」から開く
+// TODAY-07 長押しアクションの説明（OS のシート。19.4）。今日（TODAY-01）のヘッダーの「ⓘ」から開く
 const actions = [
   { key: 'skip', ios: 'forward.end', android: 'skip_next' },
   { key: 'record', ios: 'calendar', android: 'calendar_today' },
@@ -48,51 +45,8 @@ export default function TodayHelpScreen() {
               <AppText color="secondary">{t(`today.help.${action.key}`)}</AppText>
             </View>
           </View>
-          {action.key === 'select' && <SelectionExample />}
         </View>
       ))}
     </ScrollView>
-  );
-}
-
-/**
- * まとめて選択の図（選んだ状態の見本）。実物の部品で、見本の植物を描く。押せないようにし、読み上げでは読ませない
- */
-function SelectionExample() {
-  const { t } = useTranslation();
-  const theme = useTheme();
-  return (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{
-        gap: theme.space.sm,
-        padding: theme.space.md,
-        borderRadius: theme.radius.lg,
-        backgroundColor: theme.color.bg.subtle,
-      }}
-    >
-      <AppText variant="footnote" color="secondary">
-        {t('today.help.example')}
-      </AppText>
-      <TaskCard
-        kind="watering"
-        title={t('today.help.samplePlantA')}
-        meta={t('today.help.sampleMeta')}
-        overdueDays={0}
-        selected
-        trailing={<SelectionCheck selected />}
-      />
-      <TaskCard
-        kind="watering"
-        title={t('today.help.samplePlantB')}
-        meta={t('today.help.sampleMeta')}
-        overdueDays={0}
-        selected
-        trailing={<SelectionCheck selected />}
-      />
-      <Button title={t('today.select.submit', { count: 2 })} onPress={() => undefined} />
-    </View>
   );
 }
