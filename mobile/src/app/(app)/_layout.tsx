@@ -140,13 +140,14 @@ function AppStack() {
         options={{ title: t('onboarding.title'), headerBackVisible: false, gestureEnabled: false }}
       />
       <Stack.Screen name="households/new" options={{ title: t('household.create'), presentation: 'modal' }} />
-      {/* HH-10 は OS のシート（下から出て、半分の高さで止まる） */}
+      {/* HH-10 は OS のシート（下から出て、3/4 の高さで止まる） */}
       <Stack.Screen
         name="households/switch"
         options={{
           title: t('household.switcher.title'),
           presentation: 'formSheet',
-          sheetAllowedDetents: [0.5, 1],
+          // カードにして高くなったので、世帯2つとアクションの2つが見える 3/4 の高さで開く（19.4）
+          sheetAllowedDetents: [0.75, 1],
           sheetGrabberVisible: true,
         }}
       />
