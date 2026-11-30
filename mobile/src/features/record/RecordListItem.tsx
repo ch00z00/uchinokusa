@@ -1,8 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
-import { CareKindIcon } from '@/components/CareKindIcon';
+import { CareKindCircle } from '@/components/CareKindCircle';
 import { ListRow } from '@/components/ListRow';
-import { normalizeCareKind } from '@/features/task/careTask';
 import { taskTitle } from '@/features/task/taskText';
 import { formatDay } from '@/lib/formatDate';
 
@@ -42,7 +41,7 @@ export function RecordListItem({ record, onPress }: Props) {
   ];
   return (
     <ListRow
-      leading={<CareKindIcon kind={normalizeCareKind(record.kind)} size="lg" />}
+      leading={<CareKindCircle kind={record.kind} />}
       title={taskTitle(record, t)}
       subtitle={lines.filter(Boolean).join('\n')}
       navigates={onPress !== undefined}

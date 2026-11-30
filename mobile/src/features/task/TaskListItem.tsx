@@ -3,14 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { Badge } from '@/components/Badge';
-import { CareKindIcon } from '@/components/CareKindIcon';
+import { CareKindCircle } from '@/components/CareKindCircle';
 import { AppText } from '@/components/AppText';
 import { ListRow } from '@/components/ListRow';
 import { OverdueBadge } from '@/components/OverdueBadge';
 import { formatDay } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
-import { currentInterval, normalizeCareKind, type CareTask } from './careTask';
+import { currentInterval, type CareTask } from './careTask';
 import { formatInterval, taskTitle } from './taskText';
 
 type Props = {
@@ -43,7 +43,7 @@ export function TaskListItem({ task, caution, onPress, overdueDays = 0 }: Props)
     .join(t('tasks.list.separator'));
   return (
     <ListRow
-      leading={<CareKindIcon kind={normalizeCareKind(task.kind)} size="lg" />}
+      leading={<CareKindCircle kind={task.kind} />}
       title={taskTitle(task, t)}
       accessory={
         paused ? (

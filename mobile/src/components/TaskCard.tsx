@@ -6,7 +6,7 @@ import type { CareKind } from '@/features/task/careTask';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
-import { CareKindIcon } from './CareKindIcon';
+import { CareKindCircle } from './CareKindCircle';
 import { OverdueBadge } from './OverdueBadge';
 
 /** カードに出す提案（「今日は不要」・「条件つき」）。種類の名前と文 */
@@ -74,19 +74,7 @@ export function TaskCard({
       ]}
     >
       {/* 地を作業の種類の色にし、アイコンは白抜き（植物の一覧のカード・カレンダーの完了の印とそろえる。19.4） */}
-      <View
-        style={[
-          styles.icon,
-          {
-            width: theme.size.icon.xl,
-            height: theme.size.icon.xl,
-            borderRadius: theme.radius.full,
-            backgroundColor: theme.color.care[kind],
-          },
-        ]}
-      >
-        <CareKindIcon kind={kind} size="md" color={theme.color.bg.surface} />
-      </View>
+      <CareKindCircle kind={kind} />
       <View style={[styles.main, { gap: theme.space.xs }]}>
         {suggestion && (
           <View style={{ gap: theme.space.xs, paddingBottom: theme.space.xs }}>
@@ -115,5 +103,4 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'flex-start' },
   main: { flex: 1 },
   trailing: { alignSelf: 'center' },
-  icon: { alignItems: 'center', justifyContent: 'center' },
 });

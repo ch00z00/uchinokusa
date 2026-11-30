@@ -130,7 +130,6 @@ export default function PlantDetailScreen() {
 function Overview({ householdId, plant, canEdit }: { householdId: string; plant: Plant; canEdit: boolean }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const locations = useLocations(householdId);
   const tasks = useCareTasks(plant.id);
   // 植え替えの時期の注意（16.3c）。予定日を変えて向かない時期でなくなると、サーバーが撤回して消える
   const suggestions = useSuggestions(householdId);
@@ -138,8 +137,6 @@ function Overview({ householdId, plant, canEdit }: { householdId: string; plant:
   const today = toDayString(new Date());
   // アーカイブ中の植物には、タスクの操作（追加・編集）を出さない（PLANT-10）
   const canAddTask = canEdit && !archived;
-  const locationName = plant.locationId ? locations.data?.find((l) => l.id === plant.locationId)?.name : undefined;
-  const species = plant.speciesName ?? plant.speciesFreeText;
   const cautionOf = (taskId: string) => {
     const avoid = findRepottingAvoid(suggestions.data ?? [], taskId);
     return avoid ? repottingAvoidText(avoid, t).message : undefined;
@@ -162,8 +159,6 @@ function Overview({ householdId, plant, canEdit }: { householdId: string; plant:
           overflow: 'hidden',
         }}
       >
-        <ListRow title={t('plantDetail.species')} detail={species ?? t('plantDetail.unset')} />
-        <ListRow title={t('plantDetail.location')} detail={locationName ?? t('plants.list.locationUnset')} />
         <ListRow
           title={t('plantDetail.acquiredOn')}
           detail={plant.acquiredOn ? formatDayWithYear(plant.acquiredOn) : t('plantDetail.unset')}

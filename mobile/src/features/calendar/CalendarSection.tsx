@@ -9,13 +9,12 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { CalendarDayMarker, markerSize } from '@/components/CalendarDayMarker';
-import { CareKindIcon } from '@/components/CareKindIcon';
+import { CareKindCircle } from '@/components/CareKindCircle';
 import { ListRow } from '@/components/ListRow';
 import { useMe } from '@/features/account/useMe';
 import { canModifyNote } from '@/features/note/note';
 import { NoteListItem } from '@/features/note/NoteListItem';
 import { RecordListItem } from '@/features/record/RecordListItem';
-import { normalizeCareKind } from '@/features/task/careTask';
 import { taskTitle } from '@/features/task/taskText';
 import i18n from '@/i18n';
 import { formatDay, toDayString } from '@/lib/formatDate';
@@ -274,7 +273,7 @@ function DayDetail({
           {detail.plans.map((plan) => (
             <ListRow
               key={`${plan.taskId}-${plan.date}`}
-              leading={<CareKindIcon kind={normalizeCareKind(plan.kind)} size="lg" />}
+              leading={<CareKindCircle kind={plan.kind} />}
               title={taskTitle(plan, t)}
               subtitle={t(plan.projected ? 'calendar.projected' : 'calendar.planned')}
               card
