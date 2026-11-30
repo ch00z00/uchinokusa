@@ -32,7 +32,7 @@ function nextCare(plant: Plant): { kind?: CareKind; customName?: string; date: s
 }
 
 /** 円の中にアイコンを置く（植物・矢印・次の作業）。地の色と円の直径を選ぶ */
-function IconCircle({ size, background, children }: { size: number; background: string; children: ReactNode }) {
+function Circle({ size, background, children }: { size: number; background: string; children: ReactNode }) {
   const theme = useTheme();
   return (
     <View
@@ -84,7 +84,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
     bottom = (
       <View style={[styles.row, { gap: theme.space.sm }]}>
         {/* 地を作業の種類の色にし、アイコンは白抜き（カレンダーの完了の印とそろえる） */}
-        <IconCircle size={nextSize} background={next.kind ? theme.color.care[next.kind] : theme.color.bg.subtle}>
+        <Circle size={nextSize} background={next.kind ? theme.color.care[next.kind] : theme.color.bg.subtle}>
           {next.kind ? (
             <CareKindIcon kind={next.kind} size="md" color={theme.color.bg.surface} />
           ) : (
@@ -96,7 +96,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
               style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
             />
           )}
-        </IconCircle>
+        </Circle>
         <View style={[styles.shrink, { height: nextSize, justifyContent: 'center' }]}>
           <AppText
             variant="footnote"
@@ -138,7 +138,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
     >
       <View style={styles.row}>
         {/* 植物のアイコン（写真がない MVP の代わり） */}
-        <IconCircle size={theme.size.icon.xl} background={theme.color.bg.subtle}>
+        <Circle size={theme.size.icon.xl} background={theme.color.bg.subtle}>
           <SymbolView
             name={{ ios: 'leaf', android: 'potted_plant' }}
             size={theme.size.icon.lg}
@@ -147,7 +147,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           />
-        </IconCircle>
+        </Circle>
       </View>
       <View style={[styles.grow, { gap: theme.space.xs }]}>
         <AppText variant="headline" numberOfLines={1}>

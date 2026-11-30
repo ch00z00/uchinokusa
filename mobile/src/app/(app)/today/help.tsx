@@ -1,8 +1,8 @@
-import { SymbolView } from 'expo-symbols';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
+import { IconCircle } from '@/components/IconCircle';
 import { useTheme } from '@/theme';
 
 // TODAY-07 長押しアクションの説明（OS のシート。19.4）。今日（TODAY-01）のヘッダーの「ⓘ」から開く
@@ -46,25 +46,7 @@ export default function TodayHelpScreen() {
             backgroundColor: theme.color.bg.surface,
           }}
         >
-          <View
-            style={{
-              width: theme.size.icon.xl,
-              height: theme.size.icon.xl,
-              borderRadius: theme.radius.full,
-              backgroundColor: theme.color.accent.subtle,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <SymbolView
-              name={{ ios: action.ios, android: action.android }}
-              size={theme.size.icon.md}
-              tintColor={theme.color.accent.default}
-              style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
-          </View>
+          <IconCircle symbol={{ ios: action.ios, android: action.android }} />
           <View style={{ flex: 1, gap: theme.space.xs }}>
             <AppText variant="headline">{t(menuTitle[action.key])}</AppText>
             <AppText variant="subheadline" color="secondary">

@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useSignOut } from '@/auth/useSignOut';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { IconCircle } from '@/components/IconCircle';
 import { ListRow } from '@/components/ListRow';
 import { ProfileSummary } from '@/components/ProfileSummary';
 import { useMe } from '@/features/account/useMe';
@@ -60,27 +61,7 @@ export default function SettingsScreen() {
       {/* 世帯の管理（HH-01）。参加中のすべての世帯は、その先の画面で開閉できるカードで並べる（19.4） */}
       <ListRow
         card
-        leading={
-          <View
-            style={{
-              width: theme.size.icon.xl,
-              height: theme.size.icon.xl,
-              borderRadius: theme.radius.full,
-              backgroundColor: theme.color.accent.subtle,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <SymbolView
-              name={{ ios: 'house', android: 'home' }}
-              size={theme.size.icon.md}
-              tintColor={theme.color.accent.default}
-              style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
-          </View>
-        }
+        leading={<IconCircle symbol={{ ios: 'house', android: 'home' }} />}
         title={t('household.settings.title')}
         subtitle={t('household.settings.lead')}
         navigates

@@ -9,6 +9,7 @@ import { AppText } from '@/components/AppText';
 import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
 import { useHeaderHitArea } from '@/components/HeaderTextButton';
+import { IconCircle } from '@/components/IconCircle';
 import { ListRow } from '@/components/ListRow';
 import { RoleBadge } from '@/components/RoleBadge';
 import { useMe } from '@/features/account/useMe';
@@ -159,25 +160,7 @@ function HouseholdSection({
             backgroundColor: pressed ? theme.color.bg.subtle : undefined,
           })}
         >
-          <View
-            style={{
-              width: theme.size.icon.xl,
-              height: theme.size.icon.xl,
-              borderRadius: theme.radius.full,
-              backgroundColor: theme.color.accent.subtle,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <SymbolView
-              name={{ ios: 'house', android: 'home' }}
-              size={theme.size.icon.md}
-              tintColor={theme.color.accent.default}
-              style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            />
-          </View>
+          <IconCircle symbol={{ ios: 'house', android: 'home' }} />
           {/* 世帯名と自分のロールを両端に（justify between） */}
           <AppText variant="title3" numberOfLines={2} style={{ flex: 1 }}>
             {household.name}

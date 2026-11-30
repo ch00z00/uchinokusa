@@ -1,8 +1,8 @@
-import { SymbolView } from 'expo-symbols';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
+import { IconCircle } from '@/components/IconCircle';
 import { formatDayWithYear } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
@@ -22,30 +22,11 @@ export function PlantSummary({ plant, locationName }: Props) {
   const { t } = useTranslation();
   const theme = useTheme();
   const species = plant.speciesName ?? plant.speciesFreeText ?? t('plantDetail.unset');
-  const size = theme.size.icon.xl + theme.space.lg;
   return (
     <View
       style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.md, paddingHorizontal: theme.space.lg }}
     >
-      <View
-        style={{
-          width: size,
-          height: size,
-          borderRadius: theme.radius.full,
-          backgroundColor: theme.color.accent.subtle,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <SymbolView
-          name={{ ios: 'leaf', android: 'potted_plant' }}
-          size={theme.size.icon.lg}
-          tintColor={theme.color.accent.default}
-          style={{ width: theme.size.icon.lg, height: theme.size.icon.lg }}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-      </View>
+      <IconCircle symbol={{ ios: 'leaf', android: 'potted_plant' }} size="lg" />
       <View style={{ flex: 1, gap: theme.space.xs }}>
         <AppText variant="title3" numberOfLines={2}>
           {plant.name}
