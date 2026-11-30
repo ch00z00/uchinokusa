@@ -112,6 +112,16 @@ function AppStack() {
           sheetGrabberVisible: true,
         }}
       />
+      {/* TODAY-07 長押しでできることの説明。今日のヘッダーの「ⓘ」から開く OS のシート */}
+      <Stack.Screen
+        name="today/help"
+        options={{
+          title: t('today.help.title'),
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.75, 1],
+          sheetGrabberVisible: true,
+        }}
+      />
       {/* PLANT-04 植え替えの提案。登録のモーダルを置き換えて出す。答えずに閉じても、提案は残る */}
       <Stack.Screen
         name="plants/[id]/repotting"

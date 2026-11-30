@@ -1,6 +1,7 @@
 import { MenuView } from '@expo/ui/community/menu';
 import type { TFunction } from 'i18next';
 import { Link, router, Stack } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,10 +32,10 @@ import {
 } from '@/features/today/todayList';
 import { toggleSelection } from '@/features/today/batch';
 import { useCompletionFlow } from '@/features/today/useCompletionFlow';
-import { useLongPressHint, useToday, useTodayGrouping } from '@/features/today/useToday';
+import { useToday, useTodayGrouping } from '@/features/today/useToday';
 import { formatDay } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
-import { space } from '@/theme/tokens';
+import { size, space } from '@/theme/tokens';
 
 // TODAY-01 今日やること（ホーム。要件9）。予定日が今日以前の未完了のタスクを、TaskCard で並べる。
 // 表示の切り替え（予定日順・置き場所ごと・作業の種類ごと）は、ヘッダーの右の OS のメニュー（2026-11-23 に決定）
@@ -80,8 +81,9 @@ export default function TodayScreen() {
             : {
                 ...householdSwitcherOptions,
                 ...groupingMenuOptions(grouping, setGrouping, t, {
-                  // 選択（まとめて完了）は、編集者以上で、今日のタスクがあるときだけ
-                  onSelect: canEdit && items.length > 0 ? () => setSelection(new Set()) : undefined,
+                  // 長押しでできることの説明（TODAY-07）。長押しのメニューは編集者以上だけなので、説明も編集者以上
+                  onInfo: canEdit ? () => router.push('/today/help') : undefined,
+                  tintColor: theme.color.accent.default,
                 }),
               }
         }
@@ -149,7 +151,6 @@ function TodaySections({
     // 全部うまくいけば選択モードを終え、失敗した分は選んだまま残す
     onSelectionChange(failed.length === 0 ? null : new Set(failed));
   };
-  const [showHint, markHintUsed] = useLongPressHint();
   const sections = groupTodayItems(list.items, grouping, t('plants.list.locationUnset')).map((section) => ({
     ...section,
     // 作業の種類ごとの見出しは、種類の名前
@@ -181,18 +182,10 @@ function TodaySections({
           ) : null
         }
         ListHeaderComponent={
-          <View style={{ gap: theme.space.sm }}>
-            {/* 「今日」の下に、その日の日付（19.4。2026-11-28 にユーザーが決定） */}
-            <AppText variant="headline" color="secondary">
-              {formatDay(list.date)}
-            </AppText>
-            {/* 長押しのメニューは気づきにくいので、一度使うまで知らせる（編集者以上） */}
-            {canEdit && showHint && !selecting && list.items.length > 0 && (
-              <AppText variant="footnote" color="secondary">
-                {t('today.longPressHint')}
-              </AppText>
-            )}
-          </View>
+          // 「今日」の下に、その日の日付（19.4。2026-11-28 にユーザーが決定）。長押しの説明は、ヘッダーの「ⓘ」から開く
+          <AppText variant="headline" color="secondary">
+            {formatDay(list.date)}
+          </AppText>
         }
         renderItem={({ item }) =>
           selecting ? (
@@ -205,7 +198,8 @@ function TodaySections({
             <TodayTaskCard
               item={item}
               onComplete={canEdit ? () => void complete(item) : undefined}
-              onMenuUsed={canEdit ? markHintUsed : undefined}
+              // 長押しのメニューの「まとめて選択」：押したカードを選んだ状態で、選択モードに入る
+              onStartSelection={canEdit ? () => onSelectionChange(new Set([item.task.id])) : undefined}
             />
           )
         }
@@ -235,7 +229,7 @@ function TodaySections({
 function TodayTaskCard({
   item,
   onComplete,
-  onMenuUsed,
+  onStartSelection,
   selected,
   onToggle,
 }: {
@@ -244,8 +238,8 @@ function TodayTaskCard({
   /** 選択モードで選んでいるか。渡すと、押すと選ぶ・外す（onToggle）カードになる */
   selected?: boolean;
   onToggle?: () => void;
-  /** 長押しのメニューを使ったとき（知らせを消す）。閲覧者には渡さない（メニューを出さない） */
-  onMenuUsed?: () => void;
+  /** 長押しのメニューの「まとめて選択」。閲覧者には渡さない（長押しのメニューを出さない） */
+  onStartSelection?: () => void;
 }) {
   const { t } = useTranslation();
   const suggestion = todaySuggestion(item);
@@ -255,7 +249,6 @@ function TodayTaskCard({
     .join(t('today.separator'));
   const plantHref = { pathname: '/plants/[id]' as const, params: { id: item.plant.id } };
   const openSheet = (sheet: 'skip' | 'record') => {
-    onMenuUsed?.();
     router.push({ pathname: `/today/[taskId]/${sheet}`, params: { taskId: item.task.id } });
   };
   // Android：長押しで OS のアラートの選択肢を出す
@@ -263,6 +256,7 @@ function TodayTaskCard({
     Alert.alert(taskTitle(item.task, t), item.plant.name, [
       { text: t('today.menu.skip'), onPress: () => openSheet('skip') },
       { text: t('today.menu.record'), onPress: () => openSheet('record') },
+      { text: t('today.menu.select'), onPress: () => onStartSelection?.() },
       { text: t('common.cancel'), style: 'cancel' },
     ]);
 
@@ -294,7 +288,7 @@ function TodayTaskCard({
       }
       accessibilityHint={t('today.openPlantHint')}
       onPress={() => router.push(plantHref)}
-      onLongPress={onMenuUsed && Platform.OS !== 'ios' ? showAndroidMenu : undefined}
+      onLongPress={onStartSelection && Platform.OS !== 'ios' ? showAndroidMenu : undefined}
       trailing={
         onComplete && (
           <CompleteButton
@@ -305,21 +299,15 @@ function TodayTaskCard({
       }
     />
   );
-  if (!onMenuUsed || Platform.OS !== 'ios') return card;
+  if (!onStartSelection || Platform.OS !== 'ios') return card;
   return (
     <Link href={plantHref} asChild>
       <Link.Trigger>{card}</Link.Trigger>
       <Link.Menu>
         <Link.MenuAction title={t('today.menu.skip')} icon="forward.end" onPress={() => openSheet('skip')} />
         <Link.MenuAction title={t('today.menu.record')} icon="calendar" onPress={() => openSheet('record')} />
-        <Link.MenuAction
-          title={t('today.menu.open')}
-          icon="leaf"
-          onPress={() => {
-            onMenuUsed();
-            router.push(plantHref);
-          }}
-        />
+        <Link.MenuAction title={t('today.menu.select')} icon="checkmark.circle" onPress={onStartSelection} />
+        <Link.MenuAction title={t('today.menu.open')} icon="leaf" onPress={() => router.push(plantHref)} />
       </Link.Menu>
     </Link>
   );
@@ -372,12 +360,12 @@ function groupingMenuOptions(
   grouping: TodayGrouping,
   setGrouping: (next: TodayGrouping) => void,
   t: TFunction,
-  { onSelect }: { onSelect?: () => void },
+  { onInfo, tintColor }: { onInfo?: () => void; tintColor: string },
 ) {
   const label = t('today.grouping.label');
-  const selectButton = onSelect ? <HeaderTextButton title={t('today.select.start')} onPress={onSelect} /> : null;
+  const infoLabel = t('today.help.open');
   return {
-    // iOS では、右端に「選択」、その左に ↑↓ のメニューが並ぶ（iOS の写真と同じく「選択」が右端）
+    // iOS では、右端に「ⓘ」（長押しでできることの説明）、その左に ↑↓ のメニューが並ぶ
     unstable_headerRightItems: () => [
       {
         type: 'menu' as const,
@@ -393,11 +381,31 @@ function groupingMenuOptions(
           })),
         },
       },
-      ...(selectButton ? [{ type: 'custom' as const, element: selectButton, hidesSharedBackground: true }] : []),
+      ...(onInfo
+        ? [
+            {
+              type: 'button' as const,
+              label: infoLabel,
+              accessibilityLabel: infoLabel,
+              icon: { type: 'sfSymbol' as const, name: 'info.circle' as const },
+              tintColor,
+              onPress: onInfo,
+            },
+          ]
+        : []),
     ],
     headerRight: () => (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg }}>
-        {selectButton}
+        {onInfo && (
+          <Pressable accessibilityRole="button" accessibilityLabel={infoLabel} onPress={onInfo}>
+            <SymbolView
+              name={{ ios: 'info.circle', android: 'info' }}
+              size={size.icon.md}
+              tintColor={tintColor}
+              style={{ width: size.icon.md, height: size.icon.md }}
+            />
+          </Pressable>
+        )}
         <MenuView
           title={label}
           actions={todayGroupings.map((g) => ({
