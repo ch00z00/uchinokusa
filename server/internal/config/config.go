@@ -21,7 +21,8 @@ type Config struct {
 	// FirebaseCredentialsFile は、サービスアカウントの鍵ファイルのパス（GOOGLE_APPLICATION_CREDENTIALS）。
 	// Cloud Run では空にして、実行サービスアカウントの権限を使う。
 	FirebaseCredentialsFile string
-	// AllowedOrigins は、WebSocket などで許可するオリジン（ALLOWED_ORIGINS、カンマ区切り）。
+	// AllowedOrigins は、ブラウザからの呼び出し（CORS）を許可するオリジン（ALLOWED_ORIGINS、カンマ区切り）。
+	// 開発中にブラウザ（Expo の web）で画面を確かめるためのもの。本番は空にする。
 	AllowedOrigins []string
 	// LogLevel は、出力するログの最小レベル（LOG_LEVEL：debug / info / warn / error、初期値 info）。
 	LogLevel slog.Level

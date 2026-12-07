@@ -38,6 +38,8 @@ type Deps struct {
 	// Jobs と JobAuth は、定期ジョブの実行と、その呼び出し元の確認である（どちらかが nil なら /internal/jobs を登録しない）。
 	Jobs    JobRunner
 	JobAuth JobTokenVerifier
+	// AllowedOrigins は、ブラウザからの呼び出し（CORS）を許可するオリジンである（空なら何も許可しない）。
+	AllowedOrigins []string
 }
 
 // RealtimeServer は、WebSocket の接続を受け付ける（実装は adapter/ws の Hub）。
@@ -85,8 +87,8 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /internal/jobs/{name}", withJobAuth(logger, d.JobAuth)(handleJob(logger, d.Jobs)))
 	}
 
-	// 外側から順に実行される：リクエスト ID の付与 → アクセスログ → 各ハンドラー
-	return withRequestID(withAccessLog(logger, mux))
+	// 外側から順に実行される：リクエスト ID の付与 → アクセスログ → CORS → 各ハンドラー
+	return withRequestID(withAccessLog(logger, withCORS(d.AllowedOrigins, mux)))
 }
 
 // handleHealthz は、死活監視用のエンドポイントである。プロセスが応答できることだけを示す。

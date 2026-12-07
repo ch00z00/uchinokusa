@@ -37,7 +37,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/me
 | `FIREBASE_PROJECT_ID` | | — | Firebase のプロジェクト ID（ローカルは `demo-uchinokusa`） |
 | `FIREBASE_AUTH_EMULATOR_HOST` | | — | 設定すると、Firebase Admin SDK が Emulator に接続する |
 | `GOOGLE_APPLICATION_CREDENTIALS` | | — | サービスアカウントの鍵ファイル（Cloud Run では不要） |
-| `ALLOWED_ORIGINS` | | — | 許可するオリジン（カンマ区切り） |
+| `ALLOWED_ORIGINS` | | — | ブラウザからの呼び出し（CORS）を許可するオリジン（カンマ区切り、完全一致）。ローカルは Expo の web の `http://localhost:8081`。本番は空にする |
 | `INVITE_BASE_URL` | `serve` のみ ○ | — | 招待リンクのドメイン（例：`https://invite.example.com`）。招待の URL は `<この値>/i/<トークン>` になる |
 | `JOB_AUDIENCE` | | — | Cloud Scheduler がジョブ（`POST /internal/jobs/{name}`）を呼ぶときの OIDC トークンの宛先（例：`https://api.example.com`）。Cloud Scheduler のジョブの「対象」にも同じ値を設定する |
 | `JOB_SERVICE_ACCOUNT` | `JOB_AUDIENCE` があれば ○ | — | ジョブを呼んでよいサービスアカウントのメールアドレス。2つとも未設定なら、ジョブのエンドポイントは登録しない |
