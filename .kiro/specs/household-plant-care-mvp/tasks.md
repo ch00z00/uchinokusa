@@ -267,6 +267,7 @@
   - _Requirements: 20.6_
 
 - [ ] 14.4 本番のサインインに切り替える
+  - **Phase 5（一般公開）へ移した**（2026-12-07。Apple Developer Program が有料なので、MVP のリリースを見送ったため）。進捗は Phase 5 として数える（`docs/progress/schedule.json`）
   - 前提：本物の Firebase のプロジェクト（iOS / Android のアプリの登録と設定ファイル）、Apple Developer Program への登録、Bundle ID / パッケージ名の決定
   - iOS / Android では、スマホ専用の `@react-native-firebase/auth` と、Apple / Google の OS のサインイン画面でサインインする（ブラウザの開発用の JS SDK から切り替える。リリースの前提）
   - 「Apple でサインイン」のボタンを、Apple のガイドラインどおりの OS の部品にする
@@ -290,6 +291,7 @@
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7_
 
 - [ ] 15.3 招待用ドメインで、招待リンクからアプリを開けるようにする
+  - **Phase 5（一般公開）へ移した**（2026-12-07。Apple Developer Program が有料なので、MVP のリリースを見送ったため）。進捗は Phase 5 として数える（`docs/progress/schedule.json`）
   - 前提：本番の招待用ドメイン（Firebase Hosting）、Apple の Team ID、Android の署名の証明書のフィンガープリント（14.4 の前提と重なる）
   - Universal Links / App Links の検証ファイル（`apple-app-site-association`、`assetlinks.json`）を置き、アプリの設定に招待用ドメインを登録する
   - アプリが入っていない人が開いたときの Web ページ（WEB-01：ストアへのリンクと招待コード）を作る
@@ -354,6 +356,7 @@
   - _Requirements: 11.1, 11.5, 9.7, 4.6, 4.7_
 
 - [ ] 18.2 プッシュ通知の受信と通知設定の画面を作る
+  - **Phase 5（一般公開）へ移した**（2026-12-07。Apple Developer Program が有料なので、MVP のリリースを見送ったため）。進捗は Phase 5 として数える（`docs/progress/schedule.json`）
   - 通知の許可を求め、FCM の通知トークンと端末のタイムゾーンをサーバーに登録する
   - リマインダーの通知をタップしたら対象の世帯の今日やること一覧へ、完了通知をタップしたら対象の植物の詳細画面へ移動する
   - 世帯ごとにリマインダーの有効・時刻と完了通知の有無を設定する画面を作る

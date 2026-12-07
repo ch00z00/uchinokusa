@@ -28,15 +28,20 @@ const shortDate = (date) => date.slice(5).replace('-', '/');
 
 /**
  * tasks.md の、章（1. など）の範囲のチェックボックスを数える。サブタスク（1.1 など）があればサブタスクを、
- * なければ章そのものを数える
+ * なければ章そのものを数える。
+ * only を渡すと、章の範囲の代わりに、その番号（'14.4' など）のタスクだけを数える。
+ * exclude の番号のタスクは数えない（別のフェーズへ移したタスク）
  */
-export function countTasks(text, [from, to]) {
+export function countTasks(text, chapterRange, { only, exclude = [] } = {}) {
+  const [from, to] = chapterRange ?? [-Infinity, Infinity];
   const chapters = new Map();
   for (const line of text.split('\n')) {
     const m = /^- \[( |x)\] (\d+)(?:\.(\d+))?[ .]/.exec(line);
     if (!m) continue;
     const chapter = Number(m[2]);
-    if (chapter < from || chapter > to) continue;
+    const id = m[3] === undefined ? m[2] : `${m[2]}.${m[3]}`;
+    if (only ? !only.includes(id) : chapter < from || chapter > to) continue;
+    if (exclude.includes(id)) continue;
     const entry = chapters.get(chapter) ?? { own: { done: 0, total: 0 }, subs: { done: 0, total: 0 } };
     const bucket = m[3] === undefined ? entry.own : entry.subs;
     bucket.total += 1;
@@ -99,7 +104,7 @@ export function render(schedule, files, today) {
     let total = 0;
     for (const source of phase.sources) {
       const count = source.tasks
-        ? countTasks(files[source.tasks], source.chapters)
+        ? countTasks(files[source.tasks], source.chapters, source)
         : countSection(files[source.roadmap], source.section);
       done += count.done;
       total += count.total;

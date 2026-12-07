@@ -1,21 +1,14 @@
 # ロードマップ
 
-MVP のあとのフェーズと、MVP のリリースに要る作業（tasks.md にないもの）のチェックリスト。README の進捗は、ここと `.kiro/specs/household-plant-care-mvp/tasks.md` のチェックボックスの数から計算する（`scripts/update-progress.mjs`）。期間は `docs/progress/schedule.json`。
+MVP の仕上げと、MVP のあとのフェーズのチェックリスト（tasks.md にないもの）。README の進捗は、ここと `.kiro/specs/household-plant-care-mvp/tasks.md` のチェックボックスの数から計算する（`scripts/update-progress.mjs`）。期間は `docs/progress/schedule.json`。
 
 - 各フェーズの項目は、見込みの粒度（2026-11-23 時点）。フェーズを始めるときに仕様（要件・設計・タスク）を作り、その `tasks.md` から数えるように `schedule.json` を切り替える
-- 見出し（`## `）の名前は `schedule.json` の `section` と同じにする。変えるときは両方を変える
+- 見出し（`## `）の名前は `schedule.json` の `section` と同じにする。変えるときは両方を変える。小見出し（`### `）の下の項目は、その上の `## ` のフェーズとして数える
+- 2026-12-07：Apple Developer Program が有料なので、MVP のリリース（TestFlight で家族に配る）は見送り、Phase 5 でまとめてリリースする。本番の環境（費用がかかる）と、Apple が要る tasks.md の 14.4・15.3・18.2 も Phase 5 へ移した（14.4・15.3・18.2 は tasks.md のまま、Phase 5 として数える）
 - MVP の対象外とした機能の出どころは `.kiro/steering/product.md` の「今後の構想」と、`requirements.md` の「MVPの対象外」
 
-## MVP：リリース準備（バックエンド）
+## MVP：仕上げ（バックエンド）
 - [ ] 植え替えの時期の既定のルールを、出典を確かめて見直す（夏は避けなくてよい、というユーザーの指摘。2026-11-23）
-- [ ] 本番の GCP・Firebase のプロジェクトを用意する（Apple / Google のサインイン、FCM と APNs の鍵）
-- [ ] サーバーを Cloud Run に、DB を Cloud SQL（または Neon）に置き、マイグレーションを流す
-- [ ] 定期ジョブ（reminders・notifications・seasons・daily-advice）を Cloud Scheduler に登録する
-- [ ] 招待用ドメインと、アプリを開くための検証ファイルを Firebase Hosting に置く
-- [ ] テストとデプロイを GitHub Actions で動かす
-
-## MVP：リリース準備（アプリ）
-- [ ] EAS Build で本番のビルドを作り、TestFlight で家族に配る
 
 ## Phase 2：天気の助言
 - [ ] 天気の助言の仕様（要件・設計・タスク）を作る
@@ -62,6 +55,19 @@ MVP のあとのフェーズと、MVP のリリースに要る作業（tasks.md 
 
 ## Phase 5：一般公開
 - [ ] 一般公開の仕様（要件・設計・タスク）を作る
+
+### 本番の環境（バックエンド。MVP のリリース準備から移した。チェックはバックエンドも付ける）
+- [ ] 本番の GCP・Firebase のプロジェクトを用意する（Apple / Google のサインイン、FCM と APNs の鍵）
+- [ ] サーバーを Cloud Run に、DB を Cloud SQL（または Neon）に置き、マイグレーションを流す
+- [ ] 定期ジョブ（reminders・notifications・seasons・daily-advice）を Cloud Scheduler に登録する
+- [ ] 招待用ドメインと、アプリを開くための検証ファイルを Firebase Hosting に置く
+- [ ] テストとデプロイを GitHub Actions で動かす
+
+### iOS の配布（アプリ。MVP のリリース準備から移した）
+- [ ] Apple Developer Program に登録する（ユーザーの手続き）
+- [ ] EAS Build で本番のビルドを作り、TestFlight で家族に配る
+
+### 公開に向けた準備
 - [ ] Android のビルドと配布
 - [ ] ストアの掲載情報とスクリーンショット
 - [ ] 利用規約とプライバシーポリシー
