@@ -165,6 +165,8 @@
   - 許可するオリジンは、すでにある `ALLOWED_ORIGINS` を使う案（ローカルは `http://localhost:8081`）
   - 必要なヘッダー：`Authorization`、`Content-Type`。メソッド：`GET`・`POST`・`PUT`・`PATCH`・`DELETE`
   - 本番のアプリ（iOS / Android）はブラウザではないので CORS は関係しない。`ALLOWED_ORIGINS` が空なら、今までどおり何も許可しない、で足りるはず
+- **対応済み（2026-12-07、4bc7dfa。バックエンド）**：サーバーを `ALLOWED_ORIGINS=http://localhost:8081` で起動すれば（`server/.env.example` の値）、中継なしでブラウザから `http://localhost:8080/v1` を呼べる。オリジンは完全一致（ポートが違えば許可しない）。許可するヘッダーは `Authorization`・`Content-Type`・`X-Request-Id`、`X-Request-Id` はレスポンスからも読める
+  - WebSocket（`/v1/ws`）は対象外。ブラウザの WebSocket は `Authorization` ヘッダーを付けられないため。リアルタイム同期の確認はシミュレーターで行う（docs/decisions/0036）
 
 ### 2. 招待の内容（`InvitationPreview`）に、すでに参加している世帯の ID がほしい（2026-11-19）
 - 参加の確認（INV-12）で `alreadyMember: true` のとき、画面の仕様は「すでにこの世帯に参加しています」と **その世帯を開くボタン** を出す（要件3-6）
