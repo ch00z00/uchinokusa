@@ -4,13 +4,12 @@ import { api, unwrap } from '@/api';
 import type { components } from '@/api/schema';
 import { useAuth } from '@/auth/AuthProvider';
 
+import { householdKeys } from './householdKeys';
+
 export type Household = components['schemas']['Household'];
 export type Member = components['schemas']['Member'];
 
-export const householdKeys = {
-  all: ['households'] as const,
-  members: (householdId: string) => ['households', householdId, 'members'] as const,
-};
+export { householdKeys };
 
 /** 所属する世帯（GET /households。作成の古い順） */
 export function useHouseholds() {

@@ -1,0 +1,105 @@
+import { render, screen } from '@testing-library/react-native';
+import type { ReactNode } from 'react';
+
+import '@/i18n';
+import TodayScreen from '@/app/(app)/(tabs)/today';
+import type { Role } from '@/features/household/permissions';
+import type { TodayItem, TodayList } from '@/features/today/todayList';
+
+// 閲覧者のときに、今日やることの画面に記録の操作（完了・長押しのメニュー・植物の登録）が出ないこと（要件4-5）。
+// データの取得と画面の移動だけを差し替え、画面と部品はそのまま描く
+
+let mockRole: Role = 'editor';
+let mockToday: TodayList;
+let mockPlantCount = 1;
+
+jest.mock('@/features/household/SelectedHouseholdProvider', () => ({
+  useSelectedHousehold: () => ({
+    state: { status: 'selected', household: { id: 'H1', name: '自宅', role: mockRole } },
+  }),
+}));
+jest.mock('@/features/today/useToday', () => ({
+  useToday: () => ({ data: mockToday, isError: false, refetch: jest.fn() }),
+  useTodayGrouping: () => ['date', jest.fn()],
+}));
+jest.mock('@/features/today/useCompletionFlow', () => ({
+  useCompletionFlow: () => ({ complete: jest.fn(), completeMany: jest.fn(), batchPending: false }),
+}));
+jest.mock('@/features/plant/usePlants', () => ({
+  usePlants: () => ({ data: Array.from({ length: mockPlantCount }, (_, i) => ({ id: `P${i}` })) }),
+}));
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
+);
+// ヘッダー（Stack.Screen）は描かない。iOS の長押しのメニュー（Link.Menu）は、項目の名前を文字で出して確かめる
+jest.mock('expo-router', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  const Pass = ({ children }: { children: ReactNode }) => children;
+  const Link = Object.assign(Pass, {
+    Trigger: Pass,
+    Menu: Pass,
+    MenuAction: ({ title }: { title: string }) => <Text>{title}</Text>,
+  });
+  return { Stack: { Screen: () => null }, Link, router: { push: jest.fn(), dismissTo: jest.fn() } };
+});
+jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
+jest.mock('@expo/ui/community/menu', () => ({ MenuView: ({ children }: { children: ReactNode }) => children }));
+
+const item = (id: string, plantName: string): TodayItem =>
+  ({
+    task: {
+      id,
+      plantId: `P${id}`,
+      kind: 'watering',
+      interval: { value: 7, unit: 'day' },
+      seasonalIntervals: {},
+      cycleSeq: 1,
+      status: 'active',
+      createdAt: '2026-11-01T00:00:00Z',
+      nextDueOn: '2026-12-08',
+    },
+    plant: { id: `P${id}`, name: plantName },
+    overdueDays: 0,
+    suggestions: [],
+  }) as TodayItem;
+
+const withTasks: TodayList = { date: '2026-12-08', items: [item('T1', 'モンステラ'), item('T2', 'ポトス')] };
+const empty: TodayList = { date: '2026-12-08', items: [] };
+
+beforeEach(() => {
+  mockRole = 'editor';
+  mockToday = withTasks;
+  mockPlantCount = 1;
+});
+
+describe('今日やること（TODAY-01）の、ロールによる操作の出し分け', () => {
+  it('編集者には、タスクごとに完了のボタンと、長押しのメニューが出る', async () => {
+    await render(<TodayScreen />);
+    expect(screen.getByText('モンステラ')).toBeOnTheScreen();
+    expect(screen.getAllByLabelText('水やりを完了')).toHaveLength(2);
+    expect(screen.getAllByText('まとめて選択')).toHaveLength(2);
+  });
+
+  it('閲覧者には、タスクは見えるが、完了のボタンと長押しのメニューは出ない', async () => {
+    mockRole = 'viewer';
+    await render(<TodayScreen />);
+    expect(screen.getByText('モンステラ')).toBeOnTheScreen();
+    expect(screen.getByText('ポトス')).toBeOnTheScreen();
+    expect(screen.queryAllByLabelText('水やりを完了')).toHaveLength(0);
+    expect(screen.queryAllByText('まとめて選択')).toHaveLength(0);
+    expect(screen.queryAllByText('スキップ')).toHaveLength(0);
+  });
+
+  it('植物がないとき、編集者には植物の登録のボタンが出て、閲覧者には出ない', async () => {
+    mockToday = empty;
+    mockPlantCount = 0;
+    await render(<TodayScreen />);
+    expect(screen.getByText('植物を登録')).toBeOnTheScreen();
+
+    mockRole = 'viewer';
+    await render(<TodayScreen />);
+    expect(screen.queryByText('植物を登録')).toBeNull();
+    expect(screen.getByText('世帯に植物が登録されると、その日にやることがここに並びます')).toBeOnTheScreen();
+  });
+});

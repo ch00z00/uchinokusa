@@ -17,21 +17,14 @@ import { taskTitle } from '@/features/task/taskText';
 import type { TodayList } from '@/features/today/todayList';
 
 import { RealtimeConnection, type SocketLike } from './connection';
-import { checkVersion, invalidationTargets, type ChangedMessage } from './messages';
+import { createCacheSync } from './cacheSync';
+import { type ChangedMessage } from './messages';
 import { findTodayItem } from './todayItem';
 
 type NativeWebSocket = new (url: string, protocols: null, options: { headers: Record<string, string> }) => SocketLike;
 
 /** API の URL（…/v1）から、WebSocket の URL（ws(s)://…/v1/ws）を作る */
 const websocketUrl = (apiBaseUrl: string) => `${apiBaseUrl.replace(/^http/, 'ws')}/ws`;
-
-/** 世帯のデータすべて（世帯の取得と、植物の詳細）を取り直す。植物の詳細は世帯ごとに分けられないので、すべて */
-const refreshHousehold = (queryClient: QueryClient, householdId: string) =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['households', householdId] }),
-    queryClient.invalidateQueries({ queryKey: ['plants'] }),
-    queryClient.invalidateQueries({ queryKey: householdKeys.all, exact: true }),
-  ]);
 
 const todayLists = (queryClient: QueryClient, householdId: string) =>
   queryClient.getQueriesData<TodayList>({ queryKey: ['households', householdId, 'today'] }).map(([, data]) => data);
@@ -49,8 +42,8 @@ type Latest = {
  * 画面の最新の値（自分・世帯・文言・トースト）は latest から読む
  */
 function createConnection(queryClient: QueryClient, latest: RefObject<Latest>): RealtimeConnection {
-  // 世帯ごとに、最後に受け取ったバージョン番号
-  const versions = new Map<string, number>();
+  // キャッシュへの反映（取り直すデータの決め方と、変更の番号の確かめ）は cacheSync に任せ、ここではトーストと画面の移動を行う
+  const cache = createCacheSync(queryClient);
   const householdName = (id: string) => latest.current.households?.find((h) => h.id === id)?.name ?? '';
 
   /** ほかのメンバーが今日やることを済ませたら、取り直したあとに一覧から消えたのを確かめて、誰が対応したかを知らせる（要件9-7） */
@@ -90,37 +83,21 @@ function createConnection(queryClient: QueryClient, latest: RefObject<Latest>): 
       new (WebSocket as unknown as NativeWebSocket)(url, null, { headers: { Authorization: `Bearer ${token}` } }),
     handlers: {
       // 購読できたら、その世帯のデータを取り直す（切れていたあいだの変更を取り込む。要件11-5）
-      onSubscribed: (ids) => {
-        for (const id of ids) {
-          versions.delete(id);
-          void refreshHousehold(queryClient, id);
-        }
-      },
+      onSubscribed: (ids) => void cache.subscribed(ids),
       onChanged: (event) => {
-        const result = checkVersion(versions.get(event.householdId), event.version);
-        if (result === 'stale') return;
-        versions.set(event.householdId, event.version);
-        // 番号が飛んだら取りこぼしがあるので、世帯のデータをすべて取り直す
-        const refreshed =
-          result === 'gap'
-            ? refreshHousehold(queryClient, event.householdId)
-            : Promise.all(invalidationTargets(event).map((target) => queryClient.invalidateQueries(target)));
-        void announceHandled(event, refreshed);
+        const refreshed = cache.changed(event);
+        if (refreshed) void announceHandled(event, refreshed);
       },
       onRevoked: (householdId) => {
         const name = householdName(householdId);
         const wasSelected = latest.current.selectedId === householdId;
-        versions.delete(householdId);
-        queryClient.removeQueries({ queryKey: ['households', householdId] });
-        void queryClient.invalidateQueries({ queryKey: householdKeys.all, exact: true });
+        void cache.revoked(householdId);
         latest.current.toast.show(latest.current.t('realtime.revoked', { household: name }));
         // 表示中の世帯から外されたら、開いている画面を閉じて今日へ戻る。ほかの世帯がなければ、はじめての選択へ移る
         if (wasSelected) router.dismissTo('/today');
       },
       onRoleChanged: (householdId, role) => {
-        // ロールは世帯の一覧から出しているので、取り直すと操作の出し分けが変わる（要件4-6）
-        void queryClient.invalidateQueries({ queryKey: householdKeys.all, exact: true });
-        void queryClient.invalidateQueries({ queryKey: householdKeys.members(householdId) });
+        void cache.roleChanged(householdId);
         const { t, toast } = latest.current;
         toast.show(
           t('realtime.roleChanged', { household: householdName(householdId), role: t(`roles.${normalizeRole(role)}`) }),

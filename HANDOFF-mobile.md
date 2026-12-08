@@ -6,11 +6,20 @@
 - 仕様（`.kiro/specs/household-plant-care-mvp/`）の要件・設計・タスクは承認済み。アプリのタスクは 14〜20
 - 完了：14.1〜14.3、15.1・15.2、16、17、18.1、19（19.1 探すタブ・19.2 アカウントの削除・19.3 履歴の最後のお手入れ・19.4 見た目の見直し。2026-12-01 に確認済み）。起動・構成・API の呼び方は `mobile/README.md`
 - **方針の変更（2026-12-07）**：Apple Developer Program は有料なので、MVP のリリース（TestFlight で家族に配る）は見送り、Phase 5（一般公開）でまとめてリリースする。Apple が要る 14.4（本番のサインイン）・15.3（招待用ドメイン）・18.2（通知）と、本番の環境・TestFlight は Phase 5 へ移した（tasks.md には残し、`schedule.json` の `exclude` / `only` で Phase 5 として数える。roadmap.md の「Phase 5：一般公開」の小見出し）
-- 残り（MVP）：20.1（アプリのテスト）・20.2（E2E）。20.3（性能）はバックエンドがサーバー側を進める。MVP 完成の目標は 2026-12-20、締め切りは 2027-02-28（ユーザーと決めた）
+- 完了：20.1（アプリのテスト。2026-12-08 に確認済み）
+- 残り（MVP）：20.2（E2E）。20.3（性能）はバックエンドがサーバー側を進める。MVP 完成の目標は 2026-12-20、締め切りは 2027-02-28（ユーザーと決めた）
 - アプリが使う API は、すべてできている
 
 ## 次にやること
-- Phase 2 の前に、20.1（アプリのテストを整える）→ 20.2（E2E）を進める。作業ツリーに `mobile/src/features/today/__tests__/useCompletion.test.tsx`（未コミット）がある。20.1 の書きかけかを確かめてから続ける
+- Phase 2 の前に、20.2（E2E。tech.md では Maestro）を進める
+
+## 20.1 でわかったこと・決めたこと
+- `@testing-library/react-native` は 14 版で、`render`・`renderHook`・`act` が Promise を返す。`await` を付けないと `result.current` が undefined になる
+- テストの QueryClient は `gcTime: Infinity` にする。キャッシュを消すタイマーが残ると、Jest が終わらない（出力が出ないまま止まって見える）
+- `jest.mock` の差し替えの中で使う変数は、`mock` で始まる名前にする（Jest の決まり）
+- リアルタイム同期のキャッシュへの反映は `src/realtime/cacheSync.ts` に分けた（`RealtimeProvider` は接続・トースト・画面の移動だけ）。テストは本物の QueryClient で、取り直しの対象（`isInvalidated`）を見る
+- `householdKeys` は `features/household/householdKeys.ts` に分けた。`useHouseholds.ts` を読むと API と認証（AsyncStorage）まで読み込み、テストで動かないため
+- 閲覧者の操作の出し分けは、「今日」の画面を描いて確かめる（`TodayScreen.role.test.tsx`。データの取得と expo-router だけを差し替える）。ほかの画面は、同じ `can` の表のテストに任せた（ユーザーと決めた）
 - 19.4 の見た目の直しで出た好みは、次の `/retro` で拾う（下の「次の `/retro` で拾うこと」と、19.4 の会話：カードの UI、アイコンの円、編集は鉛筆のアイコンのボタン、削除のボタンにはゴミ箱のアイコン など）
 - iOS のビルド：`npx expo run:ios --device <シミュレーターの ID> --port 8082`（Xcode 26.6、iOS 26.5 のプラットフォームは入れた。2026-11-19）。ネイティブのモジュールを足したら `npx expo prebuild --platform ios --no-install` のあとにビルドし直す
 - シミュレーターは Claude からはタップできない（画面を撮る `xcrun simctl io <ID> screenshot` と、リンクを開く `xcrun simctl openurl` だけできる）。操作の確認はユーザーに頼む
