@@ -31,7 +31,7 @@
 - リアルタイム同期のキャッシュへの反映は `src/realtime/cacheSync.ts` に分けた（`RealtimeProvider` は接続・トースト・画面の移動だけ）。テストは本物の QueryClient で、取り直しの対象（`isInvalidated`）を見る
 - `householdKeys` は `features/household/householdKeys.ts` に分けた。`useHouseholds.ts` を読むと API と認証（AsyncStorage）まで読み込み、テストで動かないため
 - 閲覧者の操作の出し分けは、「今日」の画面を描いて確かめる（`TodayScreen.role.test.tsx`。データの取得と expo-router だけを差し替える）。ほかの画面は、同じ `can` の表のテストに任せた（ユーザーと決めた）
-- 19.4 の見た目の直しで出た好みは、次の `/retro` で拾う（下の「次の `/retro` で拾うこと」と、19.4 の会話：カードの UI、アイコンの円、編集は鉛筆のアイコンのボタン、削除のボタンにはゴミ箱のアイコン など）
+- 19.4 までの見た目の直しで出た好みは、2026-12-09 の `/retro` で拾った（`docs/design/retro/2026-12-09-visual-review.md`、`docs/design/preferences.md`）
 - iOS のビルド：`npx expo run:ios --device <シミュレーターの ID> --port 8082`（Xcode 26.6、iOS 26.5 のプラットフォームは入れた。2026-11-19）。ネイティブのモジュールを足したら `npx expo prebuild --platform ios --no-install` のあとにビルドし直す
 - シミュレーターは、Maestro（20.2）で Claude からも操作できる（`maestro --device <ID> test <フロー>`、画面の要素の一覧は `maestro --device <ID> hierarchy`）。画面を撮るのは `xcrun simctl io <ID> screenshot`
 - Bundle ID / パッケージ名は、仮に `app.uchinokusa`（`mobile/app.json`）。ストアに登録する前にユーザーと決める
@@ -149,7 +149,7 @@
 - **18.1 で決めたこと（リアルタイム同期）**：`src/realtime/`。`RealtimeConnection`（接続・購読・30秒ごとの ping と10秒の pong 待ち・1秒から倍で最大30秒のつなぎ直し）は React から切り離してテストする。`RealtimeProvider` を `(app)/_layout.tsx` に置き、所属するすべての世帯を購読する。購読できたら世帯のデータを取り直し、世帯ごとのバージョン番号が飛んだら世帯をすべて取り直す。変更イベントは `invalidationTargets` で、世帯のキー（`['households', id]`）と植物の詳細（`['plants', plantId]`）を取り直す。ブラウザ（web）は接続のヘッダーを付けられないので、いまはつながない（0030 の「最初のメッセージでトークン」がバックエンドに要る。web を使うときに依頼する）
 - **18.2 は手続き待ち（2026-11-24）**：プッシュ通知の受け取りは `@react-native-firebase/messaging`（tech.md）で、本番の Firebase のプロジェクトの `GoogleService-Info.plist` と、APNs の鍵の Firebase への登録が要る。ユーザーが Apple Developer Program と Firebase の手続きをしてから、18.2（通知設定の画面・許可・トークンの登録・通知を押したときの移動）をまとめて作る。ユーザーには手順（App ID `app.uchinokusa`、Push Notifications と Sign in with Apple、APNs の `.p8`・Key ID・Team ID）を伝えた。`.p8` はリポジトリに入れない
 - **19.2 で残したこと（14.4 で作る）**：`AuthClient.appleAuthorizationCode()` は、いまは `AppleReauthUnavailable` を投げる。14.4 で OS の Apple のサインイン（`expo-apple-authentication`）に置き換え、アカウントの削除の直前の再認証で認可コードを返す。それまで、Apple でサインインした人は削除の画面で「この環境では削除できません」と出る。Emulator の Apple のアカウントは、サーバーにも Apple の設定（`APPLE_*`）がないので消せない（0035）
-- **次の `/retro` で拾うこと（2026-11-24）**：メモの一覧を見て、ユーザーが「リストアイテムは角丸のカードにした方がいい」と言った。見た目の直しは 19.4 でまとめて行う。植物の一覧のカードに矢印を求めて「ユーザーに操作を促すデザインは大事」と言った（2026-11-26）。カレンダーの印（アイコン＋円の形で状態）を見て「状態は良く表現できている。デザインは直感的に意味が伝わるのが大事」と言った
+- **`/retro` で拾った（2026-12-09）**：メモの一覧を見て、ユーザーが「リストアイテムは角丸のカードにした方がいい」と言った。見た目の直しは 19.4 でまとめて行う。植物の一覧のカードに矢印を求めて「ユーザーに操作を促すデザインは大事」と言った（2026-11-26）。カレンダーの印（アイコン＋円の形で状態）を見て「状態は良く表現できている。デザインは直感的に意味が伝わるのが大事」と言った
 - **デザインの振り返り（`/retro`）**：デザインの作業の区切り（1画面が終わったときなど）で `/retro` を呼ぶ。試行錯誤から好みを抜き出して `docs/design/preferences.md` を育て、デザインの作業の前に読む（`.claude/skills/retro/SKILL.md`）
 
 ## リリースの前に必ずやること
