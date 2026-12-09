@@ -82,7 +82,7 @@ func (r *InvitationRepository) Revoke(ctx context.Context, householdID, invitati
 	return nil
 }
 
-// Preview は、有効な招待の内容と、userID がすでにメンバーかを返す。無効なら domain.ErrInvitationInvalid を返す。
+// Preview は、有効な招待の内容と、userID がすでにメンバーか（メンバーなら世帯の ID も）を返す。無効なら domain.ErrInvitationInvalid を返す。
 func (r *InvitationRepository) Preview(ctx context.Context, key domain.InvitationKey, userID uuid.UUID) (domain.InvitationPreview, error) {
 	row, err := r.q.PreviewInvitation(ctx, sqlcgen.PreviewInvitationParams{UserID: userID, Code: nullIfEmpty(key.Code), TokenHash: key.TokenHash})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -95,7 +95,12 @@ func (r *InvitationRepository) Preview(ctx context.Context, key domain.Invitatio
 	if err != nil {
 		return domain.InvitationPreview{}, fmt.Errorf("preview invitation: %w", err)
 	}
-	return domain.InvitationPreview{HouseholdName: row.HouseholdName, Role: role, ExpiresAt: row.ExpiresAt, AlreadyMember: row.AlreadyMember}, nil
+	p := domain.InvitationPreview{HouseholdName: row.HouseholdName, Role: role, ExpiresAt: row.ExpiresAt, AlreadyMember: row.AlreadyMember}
+	// 世帯の ID は、すでにメンバーのときだけ返す（その世帯を開くため。まだメンバーでない人には見せない）
+	if row.AlreadyMember {
+		p.HouseholdID = row.HouseholdID
+	}
+	return p, nil
 }
 
 // memberJoinedPayload は、参加の通知のアウトボックスに入れる内容である。

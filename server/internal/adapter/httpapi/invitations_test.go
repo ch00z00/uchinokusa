@@ -45,10 +45,16 @@ func (f *fakeInvitationService) List(_ context.Context, _, _ uuid.UUID) ([]domai
 }
 
 func (f *fakeInvitationService) Preview(_ context.Context, _ uuid.UUID, tokenOrCode string) (domain.InvitationPreview, error) {
-	if tokenOrCode != "K7MP2QXA" {
-		return domain.InvitationPreview{}, domain.ErrInvitationInvalid
+	p := domain.InvitationPreview{HouseholdName: "自宅", Role: domain.RoleEditor, ExpiresAt: testInvitation.ExpiresAt}
+	switch tokenOrCode {
+	case "K7MP2QXA":
+		return p, nil
+	case "MEMBER22":
+		p.AlreadyMember = true
+		p.HouseholdID = testHousehold.ID
+		return p, nil
 	}
-	return domain.InvitationPreview{HouseholdName: "自宅", Role: domain.RoleEditor, ExpiresAt: testInvitation.ExpiresAt}, nil
+	return domain.InvitationPreview{}, domain.ErrInvitationInvalid
 }
 
 func (f *fakeInvitationService) Accept(_ context.Context, _ uuid.UUID, tokenOrCode string) (domain.HouseholdWithRole, error) {
@@ -147,12 +153,29 @@ func TestGetInvitation(t *testing.T) {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body.String())
 		}
 		got := decode[struct {
-			HouseholdName string `json:"householdName"`
-			Role          string `json:"role"`
-			ExpiresAt     string `json:"expiresAt"`
-			AlreadyMember *bool  `json:"alreadyMember"`
+			HouseholdName string  `json:"householdName"`
+			Role          string  `json:"role"`
+			ExpiresAt     string  `json:"expiresAt"`
+			AlreadyMember *bool   `json:"alreadyMember"`
+			HouseholdID   *string `json:"householdId"`
 		}](t, rec)
-		if got.HouseholdName != "自宅" || got.Role != "editor" || got.ExpiresAt != "2026-11-10T00:00:00Z" || got.AlreadyMember == nil || *got.AlreadyMember {
+		// まだメンバーでない人には、世帯の ID の項目を出さない
+		if got.HouseholdName != "自宅" || got.Role != "editor" || got.ExpiresAt != "2026-11-10T00:00:00Z" || got.AlreadyMember == nil || *got.AlreadyMember || got.HouseholdID != nil {
+			t.Errorf("body = %+v", got)
+		}
+	})
+
+	t.Run("参加済みなら、その世帯の ID を返す", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, newInvitationRouter(t, &fakeInvitationService{}), http.MethodGet, "/v1/invitations/MEMBER22", "Bearer "+validToken, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d (%s)", rec.Code, rec.Body.String())
+		}
+		got := decode[struct {
+			AlreadyMember bool    `json:"alreadyMember"`
+			HouseholdID   *string `json:"householdId"`
+		}](t, rec)
+		if !got.AlreadyMember || got.HouseholdID == nil || *got.HouseholdID != testHousehold.ID.String() {
 			t.Errorf("body = %+v", got)
 		}
 	})

@@ -1010,8 +1010,12 @@ type InvitationPreview struct {
 	// ExpiresAt 日時（RFC 3339）。サーバーは常に UTC（末尾が `Z`）で返す
 	//
 	// Examples: 2026-10-26T09:30:00Z
-	ExpiresAt     DateTime `json:"expiresAt"`
-	HouseholdName string   `json:"householdName"`
+	ExpiresAt DateTime `json:"expiresAt"`
+
+	// HouseholdId 世帯の ID（`alreadyMember` が true のときだけ。その世帯を開くボタンに使う。要件3-6）。
+	// まだメンバーでない人には、世帯の ID を見せないため項目がない
+	HouseholdId   *openapi_types.UUID `json:"householdId,omitempty"`
+	HouseholdName string              `json:"householdName"`
 
 	// Role 世帯でのロール。値は今後も追加されうるため、アプリは知らない値を「閲覧者」として扱う
 	Role Role `json:"role"`

@@ -185,13 +185,14 @@ func TestInvitationRepository_Preview(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if p.HouseholdName != "自宅" || p.Role != domain.RoleEditor || p.AlreadyMember || !p.ExpiresAt.Equal(f.inv.ExpiresAt) {
+		// まだメンバーでない人には、世帯の ID を見せない
+		if p.HouseholdName != "自宅" || p.Role != domain.RoleEditor || p.AlreadyMember || !p.ExpiresAt.Equal(f.inv.ExpiresAt) || p.HouseholdID != uuid.Nil {
 			t.Errorf("%s: preview = %+v", name, p)
 		}
 	}
 
-	// すでにメンバーなら、そのことを返す（要件3-6）
-	if p, err := f.repo.Preview(ctx, domain.InvitationKey{Code: f.secret.Code}, f.bob); err != nil || !p.AlreadyMember {
+	// すでにメンバーなら、そのことと、その世帯を開くための世帯の ID を返す（要件3-6）
+	if p, err := f.repo.Preview(ctx, domain.InvitationKey{Code: f.secret.Code}, f.bob); err != nil || !p.AlreadyMember || p.HouseholdID != f.household {
 		t.Errorf("member: preview = %+v, err = %v", p, err)
 	}
 }

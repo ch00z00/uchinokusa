@@ -1098,6 +1098,12 @@ export interface components {
             expiresAt: components["schemas"]["DateTime"];
             /** @description すでにこの世帯のメンバーなら true（参加済みであることを表示する。要件3-6） */
             alreadyMember: boolean;
+            /**
+             * Format: uuid
+             * @description 世帯の ID（`alreadyMember` が true のときだけ。その世帯を開くボタンに使う。要件3-6）。
+             *     まだメンバーでない人には、世帯の ID を見せないため項目がない
+             */
+            householdId?: string;
         };
         /**
          * @description 程度。値は今後も追加されうるため、アプリは知らない値を「不明」として扱う

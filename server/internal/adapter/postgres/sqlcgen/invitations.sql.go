@@ -156,7 +156,7 @@ func (q *Queries) LockValidInvitation(ctx context.Context, arg LockValidInvitati
 
 const previewInvitation = `-- name: PreviewInvitation :one
 
-SELECT households.name AS household_name, invitations.role, invitations.expires_at,
+SELECT invitations.household_id, households.name AS household_name, invitations.role, invitations.expires_at,
   EXISTS (
     SELECT 1 FROM memberships
     WHERE memberships.household_id = invitations.household_id AND memberships.user_id = $1
@@ -174,6 +174,7 @@ type PreviewInvitationParams struct {
 }
 
 type PreviewInvitationRow struct {
+	HouseholdID   uuid.UUID
 	HouseholdName string
 	Role          string
 	ExpiresAt     time.Time
@@ -185,6 +186,7 @@ func (q *Queries) PreviewInvitation(ctx context.Context, arg PreviewInvitationPa
 	row := q.db.QueryRow(ctx, previewInvitation, arg.UserID, arg.Code, arg.TokenHash)
 	var i PreviewInvitationRow
 	err := row.Scan(
+		&i.HouseholdID,
 		&i.HouseholdName,
 		&i.Role,
 		&i.ExpiresAt,

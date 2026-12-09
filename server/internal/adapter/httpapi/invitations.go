@@ -69,12 +69,17 @@ func (s *server) GetInvitation(ctx context.Context, req oapi.GetInvitationReques
 	if err != nil {
 		return nil, err
 	}
-	return oapi.GetInvitation200JSONResponse{
+	res := oapi.GetInvitation200JSONResponse{
 		HouseholdName: p.HouseholdName,
 		Role:          oapi.Role(p.Role),
 		ExpiresAt:     p.ExpiresAt.UTC(),
 		AlreadyMember: p.AlreadyMember,
-	}, nil
+	}
+	// 世帯の ID は、すでにメンバーのときだけリポジトリが入れる（まだメンバーでない人には項目を出さない）
+	if p.HouseholdID != uuid.Nil {
+		res.HouseholdId = &p.HouseholdID
+	}
+	return res, nil
 }
 
 func (s *server) AcceptInvitation(ctx context.Context, req oapi.AcceptInvitationRequestObject) (oapi.AcceptInvitationResponseObject, error) {

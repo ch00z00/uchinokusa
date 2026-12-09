@@ -17,7 +17,7 @@ WHERE household_id = $1 AND id = $2;
 -- 招待は、コードかトークンのハッシュのどちらか一方で探す（もう一方は NULL にする。NULL との = は一致しない）
 
 -- name: PreviewInvitation :one
-SELECT households.name AS household_name, invitations.role, invitations.expires_at,
+SELECT invitations.household_id, households.name AS household_name, invitations.role, invitations.expires_at,
   EXISTS (
     SELECT 1 FROM memberships
     WHERE memberships.household_id = invitations.household_id AND memberships.user_id = sqlc.arg(user_id)

@@ -90,4 +90,6 @@ type InvitationPreview struct {
 	Role          Role
 	ExpiresAt     time.Time
 	AlreadyMember bool
+	// HouseholdID は、すでにメンバーのときだけ入る（その世帯を開くため）。まだメンバーでない人には世帯の ID を見せないので、uuid.Nil
+	HouseholdID uuid.UUID
 }
