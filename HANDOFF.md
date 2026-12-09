@@ -34,6 +34,7 @@
 - アカウントの削除（`DELETE /v1/me`）は `UserRepository.Delete` の1つのトランザクションで行う。世帯の行をロックしてから、ほかにメンバーのいる世帯の唯一のオーナーなら `409 owner_transfer_required`。Apple のトークンの失効と Firebase のユーザーの削除は、コミットの直前に行う（`AccountService.DeleteAccount`）。ユーザーの行は表示名を消して `deleted_at` の印として残す（古い ID トークンで作り直させないため）。Apple の設定は `APPLE_*` の4つ（docs/decisions/0035）
 - オーナーは常に1人（ロールの変更で owner は指定できず、交代は移譲だけ）。招待（5.x）でも owner のロールは発行しない
 - CORS はルーター全体を包む `withCORS`（`httpapi/cors.go`）。`ALLOWED_ORIGINS` に完全一致するオリジンだけ、プリフライトを認証の前で 204 にし、レスポンス（エラーも）に `Allow-Origin` を付ける。空なら何もしない（本番は空）。WebSocket は対象外（docs/decisions/0036）
+- 性能の確認は `server/perf/`（ビルドタグ `perf`、`make test-perf`。Docker が要る）。本番と同じ組み立てのサーバーで、200株・600タスクの世帯の応答時間と、WebSocket 500本の同時接続を確かめる。クエリ・インデックス・Hub を変えたときと、リリースの前に流す。Cloud Run では WebSocket も同時リクエスト数に数えるので、デプロイで上限を上げる（docs/decisions/0038）
 - `serve` には環境変数 `INVITE_BASE_URL` が必要（`.env.example` に仮の値あり）
 - 通知のアウトボックス（`notification_outbox`）の完了・参加の通知は、ジョブ `notifications`（1分ごと）が「世帯・種類・操作した人」ごとに、最後の行から60秒（最初の行から最大10分）でまとめて送る。行のロック・送信・送信済みへの更新は1つのトランザクション（`OutboxRepository.Dispatch`）。文面は `domain.CompletionNotice`・`MemberJoinedNotice`（docs/decisions/0032）
 - 植物マスタ（`server/db/seeds/species.yaml`）は34種。性質を出典つきで入れたのは10種で、残りの24種は名前だけ。性質を足すときは、値ごとに出典を確かめ、`sources` の `fields` に挙げる（`seed` とテストが、出典のない値を拒否する。docs/decisions/0015）
@@ -66,7 +67,7 @@
 - バックエンドの進める順（2026-12-07 にユーザーに提案）：
   1. アプリからの依頼1（CORS。2026-12-07 に対応済み）・依頼2（招待の内容に世帯の ID。2026-12-09 に対応済み。参加済みのときだけ返し、隠す判定はリポジトリで行う）
   2. 植え替えの時期の既定のルールの見直し（下の 1.。2026-12-09 に対応済み。適期 5〜9月・避ける 11〜2月、docs/decisions/0037）
-  3. 20.3 のサーバー側
+  3. 20.3 のサーバー側（2026-12-09 に対応済み。目標をすべて満たした。`make test-perf`、docs/decisions/0038）
   4. Phase 2（天気の助言）の仕様を作る（`/kiro:spec-init`）。仕様は API を持つバックエンド担当が作る
 
 ## アプリ担当とユーザーからの引き継ぎ（2026-11-23。上の「方針の変更」で、2・3 は Phase 5 に回した）

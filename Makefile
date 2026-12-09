@@ -4,7 +4,7 @@
 
 OPENAPI_TYPESCRIPT_VERSION := 7.13.0
 
-.PHONY: gen-api gen-api-server gen-api-mobile gen-db check-gen
+.PHONY: gen-api gen-api-server gen-api-mobile gen-db check-gen test-perf
 
 gen-api: gen-api-server gen-api-mobile
 
@@ -27,3 +27,7 @@ gen-db:
 # 生成したファイルが定義と一致しているか（生成し直し忘れがないか）を確かめる
 check-gen: gen-api gen-db
 	git diff --exit-code -- server/internal/adapter/httpapi/oapi server/internal/adapter/postgres/sqlcgen mobile/src/api
+
+# 性能の目標の確認（タスク 20.3。docs/decisions/0038）。時間を測るので普段のテストとは分けている。Docker が要る
+test-perf:
+	cd server && go test -tags perf -count=1 -v ./perf/
