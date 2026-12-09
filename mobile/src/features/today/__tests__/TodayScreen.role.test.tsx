@@ -32,19 +32,26 @@ jest.mock(
   'react-native-safe-area-context',
   () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
 );
-// ヘッダー（Stack.Screen）は描かない。iOS の長押しのメニュー（Link.Menu）は、項目の名前を文字で出して確かめる
-jest.mock('expo-router', () => {
-  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
-  const Pass = ({ children }: { children: ReactNode }) => children;
-  const Link = Object.assign(Pass, {
-    Trigger: Pass,
-    Menu: Pass,
-    MenuAction: ({ title }: { title: string }) => <Text>{title}</Text>,
-  });
-  return { Stack: { Screen: () => null }, Link, router: { push: jest.fn(), dismissTo: jest.fn() } };
-});
+// ヘッダー（Stack.Screen）は描かない
+jest.mock('expo-router', () => ({
+  Stack: { Screen: () => null },
+  router: { push: jest.fn(), dismissTo: jest.fn() },
+}));
 jest.mock('expo-symbols', () => ({ SymbolView: () => null }));
-jest.mock('@expo/ui/community/menu', () => ({ MenuView: ({ children }: { children: ReactNode }) => children }));
+// iOS の長押しのメニュー（MenuView）は、項目の名前を文字で出して確かめる
+jest.mock('@expo/ui/community/menu', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    MenuView: ({ children, actions }: { children: ReactNode; actions: { id: string; title: string }[] }) => (
+      <>
+        {children}
+        {actions.map((a) => (
+          <Text key={a.id}>{a.title}</Text>
+        ))}
+      </>
+    ),
+  };
+});
 
 const item = (id: string, plantName: string): TodayItem =>
   ({
@@ -81,6 +88,16 @@ describe('今日やること（TODAY-01）の、ロールによる操作の出�
     expect(screen.getAllByText('まとめて選択')).toHaveLength(2);
   });
 
+  it('編集者には、長押しのメニューと同じ操作が、読み上げのアクションにも出る', async () => {
+    await render(<TodayScreen />);
+    const card = screen.getAllByHintText('植物の詳細を開きます')[0];
+    expect(card.props.accessibilityActions.map((a: { label: string }) => a.label)).toEqual([
+      'スキップ',
+      '実施日を変えて記録',
+      'まとめて選択',
+    ]);
+  });
+
   it('閲覧者には、タスクは見えるが、完了のボタンと長押しのメニューは出ない', async () => {
     mockRole = 'viewer';
     await render(<TodayScreen />);
@@ -89,6 +106,7 @@ describe('今日やること（TODAY-01）の、ロールによる操作の出�
     expect(screen.queryAllByLabelText('水やりを完了')).toHaveLength(0);
     expect(screen.queryAllByText('まとめて選択')).toHaveLength(0);
     expect(screen.queryAllByText('スキップ')).toHaveLength(0);
+    expect(screen.getAllByHintText('植物の詳細を開きます')[0].props.accessibilityActions).toBeUndefined();
   });
 
   it('植物がないとき、編集者には植物の登録のボタンが出て、閲覧者には出ない', async () => {

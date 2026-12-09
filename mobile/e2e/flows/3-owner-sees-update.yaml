@@ -1,0 +1,7 @@
+# 1台目（オーナー）：家族が完了した水やりが、開いたままの今日やることから消える（リアルタイムの反映）
+appId: app.uchinokusa
+---
+- extendedWaitUntil:
+    visible: '今日のお手入れはありません'
+    timeout: 20000
+- assertNotVisible: 'Monstera, 水やり・今日'

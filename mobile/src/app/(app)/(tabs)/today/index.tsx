@@ -1,6 +1,6 @@
 import { MenuView } from '@expo/ui/community/menu';
 import type { TFunction } from 'i18next';
-import { Link, router, Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -224,7 +224,8 @@ function TodaySections({
 
 /**
  * 今日やることの1件。押すと植物の詳細（PLANT-10）。編集者以上には、右に完了のボタンと、長押しのメニュー
- * （スキップ・実施日を変えて記録・植物の詳細。iOS はリンクのコンテキストメニュー、Android は OS のアラートの選択肢）
+ * （スキップ・実施日を変えて記録・まとめて選択・植物の詳細。iOS は MenuView の長押しのメニュー、Android は OS のアラートの選択肢）。
+ * 同じ操作を、読み上げのアクションからも選べる
  */
 function TodayTaskCard({
   item,
@@ -274,6 +275,15 @@ function TodayTaskCard({
       />
     );
   }
+  // 長押しのメニューと、読み上げのアクションで選べる操作（編集者以上）
+  const menu = onStartSelection
+    ? ([
+        { id: 'skip', title: t('today.menu.skip'), image: 'forward.end', run: () => openSheet('skip') },
+        { id: 'record', title: t('today.menu.record'), image: 'calendar', run: () => openSheet('record') },
+        { id: 'select', title: t('today.menu.select'), image: 'checkmark.circle', run: onStartSelection },
+        { id: 'open', title: t('today.menu.open'), image: 'leaf', run: () => router.push(plantHref) },
+      ] as const)
+    : undefined;
   const card = (
     <TaskCard
       kind={normalizeCareKind(item.task.kind)}
@@ -288,8 +298,11 @@ function TodayTaskCard({
       }
       accessibilityHint={t('today.openPlantHint')}
       onPress={() => router.push(plantHref)}
-      onLongPress={onStartSelection && Platform.OS !== 'ios' ? showAndroidMenu : undefined}
-      trailing={
+      onLongPress={menu && Platform.OS !== 'ios' ? showAndroidMenu : undefined}
+      // 「植物の詳細」は、カードを押すのと同じなので読み上げのアクションには入れない
+      accessibilityActions={menu?.filter((m) => m.id !== 'open').map((m) => ({ name: m.id, label: m.title }))}
+      onAccessibilityAction={(event) => menu?.find((m) => m.id === event.nativeEvent.actionName)?.run()}
+      action={
         onComplete && (
           <CompleteButton
             accessibilityLabel={t('today.complete.label', { task: taskTitle(item.task, t) })}
@@ -299,17 +312,17 @@ function TodayTaskCard({
       }
     />
   );
-  if (!onStartSelection || Platform.OS !== 'ios') return card;
+  if (!menu || Platform.OS !== 'ios') return card;
+  // iOS：長押しで OS のメニュー。expo-router の Link.Menu は、包んだカードを読み上げ・UI テストから
+  // 見えなくするため使わない（20.2 の E2E で見つけた）
   return (
-    <Link href={plantHref} asChild>
-      <Link.Trigger>{card}</Link.Trigger>
-      <Link.Menu>
-        <Link.MenuAction title={t('today.menu.skip')} icon="forward.end" onPress={() => openSheet('skip')} />
-        <Link.MenuAction title={t('today.menu.record')} icon="calendar" onPress={() => openSheet('record')} />
-        <Link.MenuAction title={t('today.menu.select')} icon="checkmark.circle" onPress={onStartSelection} />
-        <Link.MenuAction title={t('today.menu.open')} icon="leaf" onPress={() => router.push(plantHref)} />
-      </Link.Menu>
-    </Link>
+    <MenuView
+      shouldOpenOnLongPress
+      actions={menu.map(({ id, title, image }) => ({ id, title, image }))}
+      onPressAction={({ nativeEvent }) => menu.find((m) => m.id === nativeEvent.event)?.run()}
+    >
+      {card}
+    </MenuView>
   );
 }
 

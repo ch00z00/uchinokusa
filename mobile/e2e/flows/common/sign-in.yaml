@@ -1,0 +1,18 @@
+# アプリを初めから開き（端末のデータを消す）、開発用のユーザーでサインインする。
+# PROVIDER：Google か Apple（Auth Emulator の偽のアカウント。src/auth/firebaseJsAuth.ts の emulatorCredential）
+appId: app.uchinokusa
+---
+- launchApp:
+    clearState: true
+# シミュレーターの OS がアプリと関係のないダイアログ（Maps の位置情報など）を出すことがあるので、出ていたら閉じる
+- tapOn:
+    text: 'Don.t Allow'
+    optional: true
+- extendedWaitUntil:
+    visible: '${PROVIDER} でサインイン'
+    timeout: 30000
+- tapOn: '${PROVIDER} でサインイン'
+- extendedWaitUntil:
+    notVisible: '${PROVIDER} でサインイン'
+    timeout: 30000
+- waitForAnimationToEnd

@@ -1,0 +1,97 @@
+# 1台目（オーナー・Google のユーザー）：サインイン → 世帯の作成 → 植物の登録 → 植え替えの提案を予定に入れる →
+# 水やりを追加 → 今日やることで完了と取り消し → 理由つきでスキップ
+appId: app.uchinokusa
+---
+- runFlow:
+    file: common/sign-in.yaml
+    env:
+      PROVIDER: Google
+# 表示名の画面は、Auth Emulator に初めてできたユーザーのときだけ出る（Google の名前が入っている）
+- tapOn:
+    text: '決定'
+    optional: true
+
+# 世帯の作成
+- extendedWaitUntil:
+    visible: '世帯を作成する'
+    timeout: 20000
+- tapOn: '世帯を作成する'
+- tapOn: '例：自宅、実家'
+- inputText: 'E2E の家'
+- tapOn: '作成する'
+
+# 1つめの植物：購入日つきで登録すると、植え替えの提案が出る
+- extendedWaitUntil:
+    visible: '植物を登録'
+    timeout: 20000
+- tapOn: '植物を登録'
+- tapOn: '例：リビングのモンステラ'
+- inputText: 'Monstera'
+# 購入日の行を押すと、今日の日付が入る
+- tapOn:
+    text: '未設定, ›'
+    index: 2
+- hideKeyboard
+- tapOn: '登録する'
+- extendedWaitUntil:
+    visible: 'この日で予定に入れる'
+    timeout: 20000
+- tapOn: 'この日で予定に入れる'
+- extendedWaitUntil:
+    visible: '次は Monstera の植え替え.*'
+    timeout: 20000
+
+# 2つめの植物（購入日なし）
+- tapOn: '植物'
+- tapOn: '追加'
+- tapOn: '例：リビングのモンステラ'
+- inputText: 'Pothos'
+- hideKeyboard
+- tapOn: '登録する'
+- extendedWaitUntil:
+    visible: 'Pothos.*'
+    timeout: 20000
+
+# どちらにも、今日から7日ごとの水やり
+- runFlow:
+    file: common/add-watering.yaml
+    env:
+      PLANT: Monstera
+- runFlow:
+    file: common/add-watering.yaml
+    env:
+      PLANT: Pothos
+
+# 今日やることに2つ並ぶ
+- tapOn: '今日'
+- extendedWaitUntil:
+    visible: 'Monstera, 水やり・今日'
+    timeout: 20000
+- assertVisible: 'Pothos, 水やり・今日'
+
+# 完了すると一覧から外れ、取り消すと戻る
+- tapOn:
+    text: '水やりを完了'
+    rightOf: 'Monstera, 水やり・今日'
+- extendedWaitUntil:
+    visible: 'Monsteraの水やりを記録しました'
+    timeout: 10000
+- assertNotVisible: 'Monstera, 水やり・今日'
+- tapOn: '取り消す'
+- extendedWaitUntil:
+    visible: 'Monstera, 水やり・今日'
+    timeout: 10000
+
+# 理由つきでスキップすると一覧から外れる（次の確認日は明日。明日に出ることは run.sh が API で確かめる）
+- longPressOn: 'Pothos, 水やり・今日'
+- tapOn: 'スキップ'
+- extendedWaitUntil:
+    visible: 'スキップする'
+    timeout: 10000
+- tapOn: '土がまだ湿っている'
+- tapOn: 'スキップする'
+- extendedWaitUntil:
+    visible: 'スキップしました.*'
+    timeout: 10000
+- assertNotVisible: 'Pothos, 水やり・今日'
+- assertVisible: 'Monstera, 水やり・今日'

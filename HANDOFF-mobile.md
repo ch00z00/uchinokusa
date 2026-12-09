@@ -2,16 +2,27 @@
 
 アプリ（`mobile/`）の担当のエージェントは、作業を再開するときにまずこのファイルを読むこと。バックエンドの担当は `HANDOFF.md` を読む（このファイルの「バックエンドへの依頼」だけは見る）。
 
-## 現在の状況（2026-12-07 時点）
+## 現在の状況（2026-12-09 時点）
 - 仕様（`.kiro/specs/household-plant-care-mvp/`）の要件・設計・タスクは承認済み。アプリのタスクは 14〜20
 - 完了：14.1〜14.3、15.1・15.2、16、17、18.1、19（19.1 探すタブ・19.2 アカウントの削除・19.3 履歴の最後のお手入れ・19.4 見た目の見直し。2026-12-01 に確認済み）。起動・構成・API の呼び方は `mobile/README.md`
 - **方針の変更（2026-12-07）**：Apple Developer Program は有料なので、MVP のリリース（TestFlight で家族に配る）は見送り、Phase 5（一般公開）でまとめてリリースする。Apple が要る 14.4（本番のサインイン）・15.3（招待用ドメイン）・18.2（通知）と、本番の環境・TestFlight は Phase 5 へ移した（tasks.md には残し、`schedule.json` の `exclude` / `only` で Phase 5 として数える。roadmap.md の「Phase 5：一般公開」の小見出し）
-- 完了：20.1（アプリのテスト。2026-12-08 に確認済み）
-- 残り（MVP）：20.2（E2E）。20.3（性能）はバックエンドがサーバー側を進める。MVP 完成の目標は 2026-12-20、締め切りは 2027-02-28（ユーザーと決めた）
+- 完了：20.1（アプリのテスト。2026-12-08 に確認済み）、20.2（E2E。Maestro。2026-12-09）
+- MVP のアプリのタスクは、Phase 5 へ移したもの以外すべて終わった。20.3（性能）はバックエンドがサーバー側を進める。MVP 完成の目標は 2026-12-20、締め切りは 2027-02-28（ユーザーと決めた）
 - アプリが使う API は、すべてできている
 
 ## 次にやること
-- Phase 2 の前に、20.2（E2E。tech.md では Maestro）を進める
+- タスク 20 がそろったら push する（20.1・20.2 と、方針の変更のコミットはまだ push していない）
+- Phase 2 へ進む前に、ユーザーと次の作業を決める
+
+## 20.2 でわかったこと・決めたこと
+- E2E は `mobile/e2e/`（Maestro のフローと `run.sh`。`npm run e2e`）。使い方は `mobile/README.md` の「E2E テスト」
+- アプリは Release でビルドしたもの（JS を埋め込むので Metro が要らない）を、2台のシミュレーター（iPhone 17・iPhone 17 Pro）に入れる。サーバーは E2E 専用のデータベース `uchinokusa_e2e`（毎回作り直す）につなぎ、8080 で起動する。開発用のサーバーは止めておく
+- 世帯への招待コードの作成と、明日の「今日やること」の確認は、`e2e/api.mjs` で API を直接呼ぶ（アプリと同じ偽のトークンで Auth Emulator にサインインする）
+- Auth Emulator のアカウントは消さない（開発用のユーザーの UID が変わるため）。そのため、Google のユーザーは2回目から「初めてのサインイン」にならず、表示名の画面が出ない。フローでは「出ていたら決定を押す」にした
+- Maestro は Homebrew では入らなかった（Command Line Tools が古いと言われる）。GitHub のリリースの zip を `~/.maestro` に置いた。Java 17 は `brew install openjdk@17`（`run.sh` が `JAVA_HOME` を決める）
+- シミュレーターに OS の「Maps のウィジェットに位置情報を許可しますか」が出て、アプリを隠すことがある。サインインのフローの最初で、出ていたら閉じる
+- **見つけて直した不具合**：今日の画面のカードが、読み上げ（VoiceOver）から見えなかった。長押しメニューの `Link.Trigger`（expo-router）が、カードを大きさのない入れ物（`display: 'contents'`）のネイティブのビューで包むため。iOS の長押しメニューを `@expo/ui` の `MenuView`（`shouldOpenOnLongPress`）に替えた（ユーザーが決定）。あわせて、`TaskCard` の完了のボタンを、カードの押せる範囲の外に出した（新しい `action` の props。押せる部品の中の押せる部品は、読み上げから押せない）。長押しのメニューと同じ操作を、読み上げのアクションにも入れた
+- 画面の要素は、表示の文字か読み上げのラベルで探す。E2E で見つからないときは、まずアクセシビリティを疑う（`maestro hierarchy` で画面の要素の一覧が見られる）
 
 ## 20.1 でわかったこと・決めたこと
 - `@testing-library/react-native` は 14 版で、`render`・`renderHook`・`act` が Promise を返す。`await` を付けないと `result.current` が undefined になる
@@ -22,7 +33,7 @@
 - 閲覧者の操作の出し分けは、「今日」の画面を描いて確かめる（`TodayScreen.role.test.tsx`。データの取得と expo-router だけを差し替える）。ほかの画面は、同じ `can` の表のテストに任せた（ユーザーと決めた）
 - 19.4 の見た目の直しで出た好みは、次の `/retro` で拾う（下の「次の `/retro` で拾うこと」と、19.4 の会話：カードの UI、アイコンの円、編集は鉛筆のアイコンのボタン、削除のボタンにはゴミ箱のアイコン など）
 - iOS のビルド：`npx expo run:ios --device <シミュレーターの ID> --port 8082`（Xcode 26.6、iOS 26.5 のプラットフォームは入れた。2026-11-19）。ネイティブのモジュールを足したら `npx expo prebuild --platform ios --no-install` のあとにビルドし直す
-- シミュレーターは Claude からはタップできない（画面を撮る `xcrun simctl io <ID> screenshot` と、リンクを開く `xcrun simctl openurl` だけできる）。操作の確認はユーザーに頼む
+- シミュレーターは、Maestro（20.2）で Claude からも操作できる（`maestro --device <ID> test <フロー>`、画面の要素の一覧は `maestro --device <ID> hierarchy`）。画面を撮るのは `xcrun simctl io <ID> screenshot`
 - Bundle ID / パッケージ名は、仮に `app.uchinokusa`（`mobile/app.json`）。ストアに登録する前にユーザーと決める
 
 ## 14.1 でわかったこと・決めたこと

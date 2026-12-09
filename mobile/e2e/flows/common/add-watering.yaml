@@ -1,0 +1,24 @@
+# 植物のタブから植物（PLANT）を開き、7日ごとの水やりを今日から追加して、今日のタブへ戻る
+appId: app.uchinokusa
+---
+- tapOn: '植物'
+- tapOn: '${PLANT}.*'
+- scrollUntilVisible:
+    element: '＋ お手入れを追加'
+- tapOn: '＋ お手入れを追加'
+- extendedWaitUntil:
+    visible: '作業の種類'
+    timeout: 20000
+- tapOn: '水やり'
+- tapOn: '例：7'
+- eraseText
+- inputText: '7'
+- tapOn: '日'
+- hideKeyboard
+# 初回の予定日は今日のまま
+- tapOn: '追加する'
+- extendedWaitUntil:
+    visible: '水やり, 7日ごと.*'
+    timeout: 20000
+- tapOn:
+    id: 'BackButton'

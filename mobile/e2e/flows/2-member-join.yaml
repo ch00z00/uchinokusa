@@ -1,0 +1,41 @@
+# 2台目（家族・Apple のユーザー）：サインイン → 招待コードで世帯に参加 → 今日やることの水やりを完了
+# CODE：オーナーの世帯の招待コード（run.sh が API で作って渡す）
+appId: app.uchinokusa
+---
+- runFlow:
+    file: common/sign-in.yaml
+    env:
+      PROVIDER: Apple
+# Apple のユーザーは名前がないので、表示名の画面が出る。表示名を入れる
+- extendedWaitUntil:
+    visible: '決定'
+    timeout: 20000
+# 入力欄には最初からフォーカスが当たっている
+- inputText: '家族'
+- hideKeyboard
+- tapOn: '決定'
+
+- extendedWaitUntil:
+    visible: '招待から参加する'
+    timeout: 20000
+- tapOn: '招待から参加する'
+- tapOn: '8文字（例：K7MP2QXA）'
+- inputText: '${CODE}'
+- hideKeyboard
+- tapOn: '次へ'
+- extendedWaitUntil:
+    visible: '「E2E の家」に招待されています'
+    timeout: 20000
+- tapOn: '参加する'
+
+# オーナーがスキップした Pothos は出ず、Monstera の水やりだけがある
+- extendedWaitUntil:
+    visible: 'Monstera, 水やり・今日'
+    timeout: 20000
+- assertNotVisible: 'Pothos, 水やり・今日'
+- tapOn:
+    text: '水やりを完了'
+    rightOf: 'Monstera, 水やり・今日'
+- extendedWaitUntil:
+    visible: 'Monsteraの水やりを記録しました'
+    timeout: 10000
