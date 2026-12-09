@@ -93,16 +93,16 @@ func TestAdviceFlow_RepottingFromPlantRegistration(t *testing.T) {
 		t.Fatalf("initial = %+v", initial)
 	}
 
-	// 提案日を真夏に変えて採用すると、その日を予定日にした植え替えタスクを作り（要件17-5）、
+	// 提案日を避ける時期（11月）に変えて採用すると、その日を予定日にした植え替えタスクを作り（要件17-5）、
 	// やらない方がよいことの助言を出す（要件17-8）
-	_, task, err := f.suggestions.Accept(f.ctx, f.editor, initial.ID, domain.AcceptInput{Date: ptrTo("2027-07-20")})
+	_, task, err := f.suggestions.Accept(f.ctx, f.editor, initial.ID, domain.AcceptInput{Date: ptrTo("2027-11-20")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if task.Kind != domain.CareRepotting || task.NextDueOn != (civil.Date{Year: 2027, Month: 7, Day: 20}) {
+	if task.Kind != domain.CareRepotting || task.NextDueOn != (civil.Date{Year: 2027, Month: 11, Day: 20}) {
 		t.Fatalf("task = %+v", task)
 	}
-	if got := f.warnings(task.ID); len(got) != 1 || got[0] != "2027-07-20" {
+	if got := f.warnings(task.ID); len(got) != 1 || got[0] != "2027-11-20" {
 		t.Errorf("warnings after accept = %v", got)
 	}
 
@@ -117,8 +117,8 @@ func TestAdviceFlow_RepottingFromPlantRegistration(t *testing.T) {
 		t.Errorf("warnings after moving to midwinter = %v", got)
 	}
 	// 一度消えた日に戻すと、助言を出し直す
-	f.setDue(task.ID, "2027-07-20")
-	if got := f.warnings(task.ID); len(got) != 1 || got[0] != "2027-07-20" {
+	f.setDue(task.ID, "2027-11-20")
+	if got := f.warnings(task.ID); len(got) != 1 || got[0] != "2027-11-20" {
 		t.Errorf("warnings after moving back = %v", got)
 	}
 
@@ -128,13 +128,13 @@ func TestAdviceFlow_RepottingFromPlantRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.setDue(task.ID, "2027-09-10")
-	f.setDue(task.ID, "2027-07-20")
+	f.setDue(task.ID, "2027-11-20")
 	if got := f.warnings(task.ID); len(got) != 0 {
 		t.Errorf("warnings after dismissing = %v", got)
 	}
 
 	// タスクを消すと、助言も消える
-	f.setDue(task.ID, "2027-08-05")
+	f.setDue(task.ID, "2027-12-05")
 	if got := f.warnings(task.ID); len(got) != 1 {
 		t.Fatalf("warnings before delete = %v", got)
 	}

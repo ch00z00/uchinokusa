@@ -145,7 +145,7 @@ func TestRepotting_TaskDueChanged(t *testing.T) {
 		due    civil.Date
 		reason string
 	}{
-		{"真夏の予定日には、暑さの理由で警告する", date(2027, 7, 20), "repotting.avoid.midsummer.reason"},
+		{"11月の予定日には、寒さの理由で警告する", date(2027, 11, 20), "repotting.avoid.midwinter.reason"},
 		{"真冬の予定日には、寒さの理由で警告する", date(2027, 1, 10), "repotting.avoid.midwinter.reason"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -169,9 +169,9 @@ func TestRepotting_TaskDueChanged(t *testing.T) {
 
 	t.Run("種類ごとの適期は、既定の避ける時期より優先する", func(t *testing.T) {
 		t.Parallel()
-		// 7月は既定では真夏だが、適期が 5〜9月の種類では適期になる
-		in, _ := dueChanged(date(2027, 7, 20))
-		in.Species = &domain.Species{Care: domain.SpeciesCare{RepottingSuitableMonths: []int{5, 6, 7, 8, 9}}}
+		// 11月は既定では避ける時期（真冬）だが、適期が 9〜11月の種類では適期になる
+		in, _ := dueChanged(date(2027, 11, 20))
+		in.Species = &domain.Species{Care: domain.SpeciesCare{RepottingSuitableMonths: []int{9, 10, 11}}}
 		if got := adviseOne(t, in); len(got) != 0 {
 			t.Errorf("proposals = %+v", got)
 		}
@@ -183,6 +183,7 @@ func TestRepotting_TaskDueChanged(t *testing.T) {
 	}{
 		{"適期の予定日には、警告しない", func(in *advisor.Context) { in.Tasks[1].NextDueOn = date(2027, 5, 10) }},
 		{"どちらでもない月の予定日には、警告しない", func(in *advisor.Context) { in.Tasks[1].NextDueOn = date(2027, 4, 10) }},
+		{"真夏の予定日には、警告しない（夏も適期。暑さは天気の助言で扱う）", func(in *advisor.Context) { in.Tasks[1].NextDueOn = date(2027, 7, 20) }},
 		{"植え替え以外のタスクには、警告しない", func(in *advisor.Context) { in.TaskID = in.Tasks[0].ID }},
 		{"過ぎた予定日には、警告しない", func(in *advisor.Context) { in.Tasks[1].NextDueOn = date(2026, 8, 1) }},
 		{"一時停止中のタスクには、警告しない", func(in *advisor.Context) { in.Tasks[1].Status = domain.TaskPaused }},
@@ -190,7 +191,8 @@ func TestRepotting_TaskDueChanged(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			in, _ := dueChanged(date(2027, 7, 20))
+			// 警告が出る予定日から、条件を1つだけ変える
+			in, _ := dueChanged(date(2027, 11, 20))
 			tt.modify(&in)
 			if got := adviseOne(t, in); len(got) != 0 {
 				t.Errorf("proposals = %+v", got)

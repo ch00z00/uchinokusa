@@ -55,7 +55,7 @@ func TestRepottingRule_PeriodOf(t *testing.T) {
 		hemisphere domain.Hemisphere
 		want       domain.RepottingPeriod
 	}{
-		// 既定値（北半球）：適期 5〜6月・9月、真夏 7〜8月、真冬 12〜2月、それ以外（3〜4月・10〜11月）はどちらでもない
+		// 既定値（北半球）：適期 5〜9月（夏を含む）、真冬 11〜2月、それ以外（3〜4月・10月）はどちらでもない
 		{rule: domain.DefaultRepottingRule, date: "2026-01-01", want: domain.RepottingMidwinter},
 		{rule: domain.DefaultRepottingRule, date: "2026-02-28", want: domain.RepottingMidwinter},
 		{rule: domain.DefaultRepottingRule, date: "2028-02-29", want: domain.RepottingMidwinter},
@@ -63,15 +63,19 @@ func TestRepottingRule_PeriodOf(t *testing.T) {
 		{rule: domain.DefaultRepottingRule, date: "2026-04-30", want: domain.RepottingNeutral},
 		{rule: domain.DefaultRepottingRule, date: "2026-05-01", want: domain.RepottingSuitable},
 		{rule: domain.DefaultRepottingRule, date: "2026-06-30", want: domain.RepottingSuitable},
-		{rule: domain.DefaultRepottingRule, date: "2026-07-01", want: domain.RepottingMidsummer},
-		{rule: domain.DefaultRepottingRule, date: "2026-08-31", want: domain.RepottingMidsummer},
+		{rule: domain.DefaultRepottingRule, date: "2026-07-01", want: domain.RepottingSuitable},
+		{rule: domain.DefaultRepottingRule, date: "2026-08-31", want: domain.RepottingSuitable},
 		{rule: domain.DefaultRepottingRule, date: "2026-09-01", want: domain.RepottingSuitable},
 		{rule: domain.DefaultRepottingRule, date: "2026-09-30", want: domain.RepottingSuitable},
 		{rule: domain.DefaultRepottingRule, date: "2026-10-01", want: domain.RepottingNeutral},
-		{rule: domain.DefaultRepottingRule, date: "2026-11-30", want: domain.RepottingNeutral},
+		{rule: domain.DefaultRepottingRule, date: "2026-10-31", want: domain.RepottingNeutral},
+		// 11月は季節では秋だが、寒さで避ける月なので、理由は真冬
+		{rule: domain.DefaultRepottingRule, date: "2026-11-01", want: domain.RepottingMidwinter},
+		{rule: domain.DefaultRepottingRule, date: "2026-11-30", want: domain.RepottingMidwinter},
 		{rule: domain.DefaultRepottingRule, date: "2026-12-01", want: domain.RepottingMidwinter},
 		// 既定値（南半球）：6か月ずれる
-		{rule: domain.DefaultRepottingRule, date: "2026-01-15", hemisphere: domain.HemisphereSouth, want: domain.RepottingMidsummer},
+		{rule: domain.DefaultRepottingRule, date: "2026-01-15", hemisphere: domain.HemisphereSouth, want: domain.RepottingSuitable},
+		{rule: domain.DefaultRepottingRule, date: "2026-05-01", hemisphere: domain.HemisphereSouth, want: domain.RepottingMidwinter},
 		{rule: domain.DefaultRepottingRule, date: "2026-03-01", hemisphere: domain.HemisphereSouth, want: domain.RepottingSuitable},
 		{rule: domain.DefaultRepottingRule, date: "2026-07-15", hemisphere: domain.HemisphereSouth, want: domain.RepottingMidwinter},
 		{rule: domain.DefaultRepottingRule, date: "2026-10-31", hemisphere: domain.HemisphereSouth, want: domain.RepottingNeutral},
@@ -80,6 +84,8 @@ func TestRepottingRule_PeriodOf(t *testing.T) {
 		{name: "夏も生育期の種類では、7月は適期", rule: tropicalRule, date: "2026-07-15", want: domain.RepottingSuitable},
 		{name: "春・秋に避ける月は、汎用の「避ける」", rule: mustRule([]int{9, 10}, []int{3, 4}), date: "2026-04-10", want: domain.RepottingAvoid},
 		{name: "6月を避ける月にした場合は、真夏として扱う", rule: mustRule([]int{9}, []int{6}), date: "2026-06-10", want: domain.RepottingMidsummer},
+		{name: "11月を避ける月にした場合は、真冬として扱う", rule: mustRule([]int{5}, []int{11}), date: "2026-11-10", want: domain.RepottingMidwinter},
+		{name: "3月を避ける月にした場合は、汎用の「避ける」", rule: mustRule([]int{5}, []int{3}), date: "2026-03-10", want: domain.RepottingAvoid},
 	}
 	for _, tt := range tests {
 		name := tt.name
@@ -132,8 +138,8 @@ func TestRepottingRule_Propose(t *testing.T) {
 		{name: "慣らし期間のあとが適期なら、その日", purchasedOn: "2026-05-01", want: "2026-05-15", afterAcclimation: true},
 		{name: "慣らし期間のあとが 4/30 なら 5/1（避ける時期は飛ばさない）", purchasedOn: "2026-04-16", want: "2026-05-01", afterAcclimation: true},
 		{name: "慣らし期間のあとが 6/30（適期の最終日）", purchasedOn: "2026-06-16", want: "2026-06-30", afterAcclimation: true},
-		{name: "慣らし期間のあとが 7/1（真夏の初日）なら、真夏を飛ばして 9/1", purchasedOn: "2026-06-17", want: "2026-09-01", afterAcclimation: true, avoided: []domain.RepottingPeriod{domain.RepottingMidsummer}},
-		{name: "慣らし期間のあとが 8/31（真夏の最終日）なら 9/1", purchasedOn: "2026-08-17", want: "2026-09-01", afterAcclimation: true, avoided: []domain.RepottingPeriod{domain.RepottingMidsummer}},
+		{name: "慣らし期間のあとが 7/1 なら、夏も適期なのでその日", purchasedOn: "2026-06-17", want: "2026-07-01", afterAcclimation: true},
+		{name: "慣らし期間のあとが 8/31 なら、その日", purchasedOn: "2026-08-17", want: "2026-08-31", afterAcclimation: true},
 		{name: "慣らし期間のあとが 9/1 なら、その日", purchasedOn: "2026-08-18", want: "2026-09-01", afterAcclimation: true},
 		{name: "慣らし期間のあとが 9/30 なら、その日", purchasedOn: "2026-09-16", want: "2026-09-30", afterAcclimation: true},
 		{name: "慣らし期間のあとが 10/1 なら、真冬を飛ばして翌年の 5/1", purchasedOn: "2026-09-17", want: "2027-05-01", afterAcclimation: true, avoided: []domain.RepottingPeriod{domain.RepottingMidwinter}},
@@ -145,7 +151,7 @@ func TestRepottingRule_Propose(t *testing.T) {
 		{name: "慣らし期間が終わっていれば、今日から探す", purchasedOn: "2026-01-10", today: "2026-05-20", want: "2026-05-20"},
 		{name: "慣らし期間がちょうど今日で終わる", purchasedOn: "2026-05-06", today: "2026-05-20", want: "2026-05-20", afterAcclimation: true},
 		{name: "慣らし期間の途中なら、終わる日から探す", purchasedOn: "2026-05-10", today: "2026-05-20", want: "2026-05-24", afterAcclimation: true},
-		{name: "以前に買った植物でも、今日が真夏なら 9/1", purchasedOn: "2025-04-01", today: "2026-07-20", want: "2026-09-01", avoided: []domain.RepottingPeriod{domain.RepottingMidsummer}},
+		{name: "以前に買った植物でも、今日が 11月なら、真冬を飛ばして翌年の 5/1", purchasedOn: "2025-04-01", today: "2026-11-20", want: "2027-05-01", avoided: []domain.RepottingPeriod{domain.RepottingMidwinter}},
 		{name: "南半球：11月は適期", purchasedOn: "2026-11-01", hemisphere: domain.HemisphereSouth, want: "2026-11-15", afterAcclimation: true},
 		{name: "南半球：6月は真冬なので 11/1", purchasedOn: "2026-06-01", hemisphere: domain.HemisphereSouth, want: "2026-11-01", afterAcclimation: true, avoided: []domain.RepottingPeriod{domain.RepottingMidwinter}},
 		{name: "種類ごとのルール：夏も生育期なら、7/1 をそのまま提案する", rule: tropicalRule, purchasedOn: "2026-06-17", want: "2026-07-01", afterAcclimation: true},

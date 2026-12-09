@@ -18,9 +18,9 @@ type RepottingPeriod string
 const (
 	RepottingSuitable  RepottingPeriod = "suitable"  // 適期
 	RepottingNeutral   RepottingPeriod = "neutral"   // 適期ではないが、避けるほどでもない
-	RepottingMidsummer RepottingPeriod = "midsummer" // 避ける時期（夏）：暑さで生長が鈍り、回復しにくい
-	RepottingMidwinter RepottingPeriod = "midwinter" // 避ける時期（冬）：寒さで根が傷みやすい
-	RepottingAvoid     RepottingPeriod = "avoid"     // 避ける時期（春・秋）：種類ごとのルールでだけ現れる
+	RepottingMidsummer RepottingPeriod = "midsummer" // 避ける時期（6〜8月）：暑さで生長が鈍り、回復しにくい。種類ごとのルールでだけ現れる
+	RepottingMidwinter RepottingPeriod = "midwinter" // 避ける時期（11〜2月）：寒さで根が傷みやすい
+	RepottingAvoid     RepottingPeriod = "avoid"     // 避ける時期（3〜5月・9〜10月）：種類ごとのルールでだけ現れる
 )
 
 // ShouldAvoid は、植え替えを避ける時期かを返す。予定日がこの時期なら、やらない方がよいことの助言を出す（要件17-8）。
@@ -40,9 +40,10 @@ type RepottingRule struct {
 	Avoid    Months
 }
 
-// DefaultRepottingRule は、種類ごとのルールがない場合の既定値である（出典は docs/decisions/0009）。
-// 適期 5〜6月・9月、避ける時期 7〜8月（真夏）・12〜2月（真冬）。3〜4月・10〜11月はどちらでもない。
-var DefaultRepottingRule = mustRepottingRule([]int{5, 6, 9}, []int{7, 8, 12, 1, 2})
+// DefaultRepottingRule は、種類ごとのルールがない場合の既定値である（出典は docs/decisions/0037）。
+// 適期 5〜9月（夏を含む）、避ける時期 11〜2月（寒さ）。3〜4月・10月は、暖かければできるので、どちらでもない。
+// 真夏の暑さは月では避けず、天気の助言（フェーズ2）で扱う。
+var DefaultRepottingRule = mustRepottingRule([]int{5, 6, 7, 8, 9}, []int{11, 12, 1, 2})
 
 // NewRepottingRule は、月の番号（1〜12）からルールを作る。植物マスタのデータを読み込むときに使う。
 // 適期が1つもない、月が範囲外、適期と避ける月が重なる場合はエラーにする。
@@ -84,7 +85,7 @@ func monthsOf(months []int) (Months, error) {
 }
 
 // PeriodOf は、日付が植え替えの時期としてどれに当たるかを返す。
-// 避ける月は、北半球での季節によって、真夏・真冬・それ以外に分ける（理由の文言を変えるため）。
+// 避ける月は、避ける理由によって、真夏（暑さ）・真冬（寒さ）・それ以外に分ける（理由の文言を変えるため）。
 func (r RepottingRule) PeriodOf(d civil.Date, h Hemisphere) RepottingPeriod {
 	m := northernMonth(d, h)
 	switch {
@@ -93,10 +94,11 @@ func (r RepottingRule) PeriodOf(d civil.Date, h Hemisphere) RepottingPeriod {
 	case !r.Avoid.Has(m):
 		return RepottingNeutral
 	}
-	switch SeasonOf(civil.Date{Year: d.Year, Month: m, Day: 1}, HemisphereNorth) {
-	case SeasonSummer:
+	switch m {
+	case time.June, time.July, time.August:
 		return RepottingMidsummer
-	case SeasonWinter:
+	case time.November, time.December, time.January, time.February:
+		// 11月は季節の判定では秋だが、植え替えでは寒さで避ける月なので、理由は真冬にする
 		return RepottingMidwinter
 	}
 	return RepottingAvoid

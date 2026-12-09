@@ -138,6 +138,7 @@ func TestSpecies_RepottingRule(t *testing.T) {
 
 	july := civil.Date{Year: 2026, Month: 7, Day: 15}
 	august := civil.Date{Year: 2026, Month: 8, Day: 15}
+	november := civil.Date{Year: 2026, Month: 11, Day: 15}
 	january := civil.Date{Year: 2026, Month: 1, Day: 15}
 
 	tests := []struct {
@@ -148,7 +149,7 @@ func TestSpecies_RepottingRule(t *testing.T) {
 		{
 			name:     "情報がなければ既定値",
 			suitable: nil,
-			want:     map[civil.Date]domain.RepottingPeriod{july: domain.RepottingMidsummer, january: domain.RepottingMidwinter},
+			want:     map[civil.Date]domain.RepottingPeriod{july: domain.RepottingSuitable, november: domain.RepottingMidwinter, january: domain.RepottingMidwinter},
 		},
 		{
 			name:     "適期が 5〜9月なら、7〜8月は適期になり、冬は避ける時期のまま",
@@ -156,9 +157,14 @@ func TestSpecies_RepottingRule(t *testing.T) {
 			want:     map[civil.Date]domain.RepottingPeriod{july: domain.RepottingSuitable, august: domain.RepottingSuitable, january: domain.RepottingMidwinter},
 		},
 		{
-			name:     "適期が 5〜7月なら、8月は避ける時期のまま",
+			name:     "適期が 5〜7月なら、8月は既定でも避けないので、どちらでもない",
 			suitable: []int{5, 6, 7},
-			want:     map[civil.Date]domain.RepottingPeriod{july: domain.RepottingSuitable, august: domain.RepottingMidsummer},
+			want:     map[civil.Date]domain.RepottingPeriod{july: domain.RepottingSuitable, august: domain.RepottingNeutral},
+		},
+		{
+			name:     "適期に 11月を含む種類では、11月は適期になる",
+			suitable: []int{9, 10, 11},
+			want:     map[civil.Date]domain.RepottingPeriod{november: domain.RepottingSuitable, january: domain.RepottingMidwinter},
 		},
 	}
 	for _, tt := range tests {
