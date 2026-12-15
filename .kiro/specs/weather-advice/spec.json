@@ -1,0 +1,22 @@
+{
+  "feature_name": "weather-advice",
+  "created_at": "2026-12-09T14:15:06Z",
+  "updated_at": "2026-12-15T07:10:23Z",
+  "language": "ja",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

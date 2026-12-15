@@ -16,6 +16,7 @@ Kiro-style Spec Driven Development implementation using claude code slash comman
 
 ### Active Specifications
 - `household-plant-care-mvp`: 家族で共有できる室内観葉植物の管理アプリ（uchinokusa）のMVP
+- `weather-advice`: Phase 2。天気（Open-Meteo）× 植物マスタ × 置き場所による助言（水やりの要否・日差し・気温・風）
 - Check `.kiro/specs/` for active specifications
 - Use `/kiro:spec-status [feature-name]` to check progress
 
