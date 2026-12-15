@@ -97,6 +97,7 @@ const (
 	ErrorCodeInvitationInvalid     ErrorCode = "invitation_invalid"
 	ErrorCodeLastOwner             ErrorCode = "last_owner"
 	ErrorCodeNotFound              ErrorCode = "not_found"
+	ErrorCodeNotImplemented        ErrorCode = "not_implemented"
 	ErrorCodeOwnerTransferRequired ErrorCode = "owner_transfer_required"
 	ErrorCodeRateLimited           ErrorCode = "rate_limited"
 	ErrorCodeStaleCycle            ErrorCode = "stale_cycle"
@@ -104,6 +105,7 @@ const (
 	ErrorCodeUnauthenticated       ErrorCode = "unauthenticated"
 	ErrorCodeUndoExpired           ErrorCode = "undo_expired"
 	ErrorCodeValidationFailed      ErrorCode = "validation_failed"
+	ErrorCodeWeatherUnavailable    ErrorCode = "weather_unavailable"
 )
 
 // Valid indicates whether the value is a known member of the ErrorCode enum.
@@ -129,6 +131,8 @@ func (e ErrorCode) Valid() bool {
 		return true
 	case ErrorCodeNotFound:
 		return true
+	case ErrorCodeNotImplemented:
+		return true
 	case ErrorCodeOwnerTransferRequired:
 		return true
 	case ErrorCodeRateLimited:
@@ -142,6 +146,8 @@ func (e ErrorCode) Valid() bool {
 	case ErrorCodeUndoExpired:
 		return true
 	case ErrorCodeValidationFailed:
+		return true
+	case ErrorCodeWeatherUnavailable:
 		return true
 	default:
 		return false
@@ -727,6 +733,8 @@ type CompletionConflict struct {
 	// | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
 	// | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
 	// | `internal` | 500 | サーバーの障害 |
+	// | `not_implemented` | 501 | 定義はあるが、サーバーの実装がまだ（開発中の一時的な状態） |
+	// | `weather_unavailable` | 502 | 天気の提供元に問い合わせられない（地名の検索など）。時間をおいて送り直す |
 	Code ErrorCode `json:"code"`
 
 	// Existing 先に完了した記録の、誰が・いつ
@@ -896,6 +904,8 @@ type Error struct {
 	// | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
 	// | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
 	// | `internal` | 500 | サーバーの障害 |
+	// | `not_implemented` | 501 | 定義はあるが、サーバーの実装がまだ（開発中の一時的な状態） |
+	// | `weather_unavailable` | 502 | 天気の提供元に問い合わせられない（地名の検索など）。時間をおいて送り直す |
 	Code ErrorCode `json:"code"`
 
 	// Fields 入力欄ごとのエラーの理由（`validation_failed` のとき）。キーは項目名、値は理由のコード（`required`、`too_long` など）
@@ -929,6 +939,8 @@ type Error struct {
 // | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
 // | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
 // | `internal` | 500 | サーバーの障害 |
+// | `not_implemented` | 501 | 定義はあるが、サーバーの実装がまだ（開発中の一時的な状態） |
+// | `weather_unavailable` | 502 | 天気の提供元に問い合わせられない（地名の検索など）。時間をおいて送り直す |
 type ErrorCode string
 
 // Hemisphere defines model for Hemisphere.
@@ -942,7 +954,10 @@ type Household struct {
 	CreatedAt  DateTime           `json:"createdAt"`
 	Hemisphere Hemisphere         `json:"hemisphere"`
 	Id         openapi_types.UUID `json:"id"`
-	Name       string             `json:"name"`
+
+	// Location 天気の助言のための世帯の位置（weather-advice 要件1）。未設定なら項目がない。メンバー全員に返す
+	Location *HouseholdLocation `json:"location,omitempty"`
+	Name     string             `json:"name"`
 
 	// RegionCity 市区町村。未設定なら項目がない
 	RegionCity *string `json:"regionCity,omitempty"`
@@ -955,6 +970,18 @@ type Household struct {
 
 	// TimeZone 世帯の IANA タイムゾーン（現在は `Asia/Tokyo` 固定）
 	TimeZone string `json:"timeZone"`
+}
+
+// HouseholdLocation 世帯のおおよその位置。緯度・経度は 0.1度単位に丸めた値
+type HouseholdLocation struct {
+	// Label 表示用の地名（例：「東京都 世田谷区」）
+	Label string `json:"label"`
+
+	// Latitude Examples: 35.6
+	Latitude float32 `json:"latitude"`
+
+	// Longitude Examples: 139.7
+	Longitude float32 `json:"longitude"`
 }
 
 // HouseholdSummary defines model for HouseholdSummary.
@@ -1160,11 +1187,32 @@ type OwnerTransferRequired struct {
 	// | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
 	// | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
 	// | `internal` | 500 | サーバーの障害 |
+	// | `not_implemented` | 501 | 定義はあるが、サーバーの実装がまだ（開発中の一時的な状態） |
+	// | `weather_unavailable` | 502 | 天気の提供元に問い合わせられない（地名の検索など）。時間をおいて送り直す |
 	Code ErrorCode `json:"code"`
 
 	// Households ほかにメンバーがいて、自分が唯一のオーナーの世帯
 	Households []HouseholdSummary `json:"households"`
 	Message    string             `json:"message"`
+}
+
+// PlaceCandidate 地名の検索の候補。緯度・経度は提供元の値（丸める前）で、そのまま `SetHouseholdLocationRequest` に送れる
+type PlaceCandidate struct {
+	// Admin1 都道府県など、地名を含む一番大きな区分（例：「東京都」）。わからなければ項目がない
+	Admin1    *string `json:"admin1,omitempty"`
+	Latitude  float32 `json:"latitude"`
+	Longitude float32 `json:"longitude"`
+
+	// Name 地名（例：「世田谷区」）
+	Name string `json:"name"`
+}
+
+// PlaceSearchResult defines model for PlaceSearchResult.
+type PlaceSearchResult struct {
+	Places []PlaceCandidate `json:"places"`
+
+	// Provider 検索に使った提供元（例：`open-meteo`）。アプリは、これに応じた帰属を表示する
+	Provider string `json:"provider"`
 }
 
 // Plant 世帯の植物。未設定の項目は、項目がない。
@@ -1209,6 +1257,15 @@ type Plant struct {
 
 	// SpeciesName 植物マスタの種類の和名（`speciesId` があるときだけ）
 	SpeciesName *string `json:"speciesName,omitempty"`
+}
+
+// PlantAdvice タスクに結びつかない提案と、その対象の植物
+type PlantAdvice struct {
+	PlantId   openapi_types.UUID `json:"plantId"`
+	PlantName string             `json:"plantName"`
+
+	// Suggestion 助言プロバイダの提案。本文と理由は i18n のキーとパラメーターで、文言はアプリが引く
+	Suggestion Suggestion `json:"suggestion"`
 }
 
 // PlantCalendar defines model for PlantCalendar.
@@ -1276,6 +1333,18 @@ type SeasonalIntervalsInput struct {
 
 	// Winter 周期の入力。`value` は1以上で、`day` なら365、`week` なら52、`month` なら24まで
 	Winter *IntervalInput `json:"winter,omitempty"`
+}
+
+// SetHouseholdLocationRequest defines model for SetHouseholdLocationRequest.
+type SetHouseholdLocationRequest struct {
+	// Label 表示用の地名。前後の空白を除いて1〜50文字（空は `fields.label = required`、長すぎる場合は `too_long`）
+	Label string `json:"label"`
+
+	// Latitude -90〜90（範囲の外は `fields.latitude = invalid`）。丸める前の値でよい
+	Latitude float32 `json:"latitude"`
+
+	// Longitude -180〜180（範囲の外は `fields.longitude = invalid`）。丸める前の値でよい
+	Longitude float32 `json:"longitude"`
 }
 
 // Shading 窓の遮光（`none`：遮光なし、`sheer`：レースカーテンなどで光を和らげている）。値は今後も追加されうるため、アプリは知らない値を「未設定」として扱う
@@ -1429,6 +1498,13 @@ type TodayList struct {
 
 	// Next `items` が空のときの、直近の次の予定。予定がなければ、項目がない
 	Next *TodayItem `json:"next,omitempty"`
+
+	// PlantAdvice タスクに結びつかない、今日有効な提案（例：屋外の植物を室内に取り込む。weather-advice 要件7-4）。なければ空。
+	// タスクへの提案は、これまでどおり各項目の `suggestions` に入る
+	PlantAdvice []PlantAdvice `json:"plantAdvice"`
+
+	// Weather 世帯の位置の今日の天気（weather-advice 要件3）。世帯の位置が未設定、または今日の予報がなければ、項目がない
+	Weather *TodayWeather `json:"weather,omitempty"`
 }
 
 // TodayPlant 一覧に表示する植物と置き場所
@@ -1439,6 +1515,40 @@ type TodayPlant struct {
 	LocationId   *openapi_types.UUID `json:"locationId,omitempty"`
 	LocationName *string             `json:"locationName,omitempty"`
 	Name         string              `json:"name"`
+}
+
+// TodayWeather 今日の天気。保存済みの予報を返し、天気の提供元には問い合わせない
+type TodayWeather struct {
+	// Date 日付（`YYYY-MM-DD`）。世帯の地域や端末のタイムゾーンにおける暦の日付を表す
+	//
+	// Examples: 2026-10-26
+	Date Date `json:"date"`
+
+	// FetchedAt 予報を取得した日時
+	//
+	// Examples: 2026-10-26T09:30:00Z
+	FetchedAt DateTime `json:"fetchedAt"`
+
+	// Label 世帯の位置の地名
+	Label string `json:"label"`
+
+	// PrecipProbability 降水確率の最大（%）。わからなければ項目がない
+	PrecipProbability *int `json:"precipProbability,omitempty"`
+
+	// Provider 予報の提供元（例：`open-meteo`）。アプリは、これに応じた帰属を天気の表示の近くに置く（Open-Meteo なら「Weather data by Open-Meteo.com」のリンク）
+	Provider string `json:"provider"`
+
+	// Stale 取得から12時間を過ぎた古い予報なら true。アプリは取得した時刻を添えて表示する
+	Stale bool `json:"stale"`
+
+	// TempMaxC 最高気温（℃）。わからなければ項目がない
+	TempMaxC *float32 `json:"tempMaxC,omitempty"`
+
+	// TempMinC 最低気温（℃）。わからなければ項目がない
+	TempMinC *float32 `json:"tempMinC,omitempty"`
+
+	// WeatherCode WMO の天気コード（0：快晴、61：雨 など）。アプリが文言とアイコンに変える。わからなければ項目がない
+	WeatherCode *int `json:"weatherCode,omitempty"`
 }
 
 // TransferOwnershipRequest defines model for TransferOwnershipRequest.
@@ -1559,6 +1669,10 @@ type TaskId = openapi_types.UUID
 // TokenOrCode defines model for TokenOrCode.
 type TokenOrCode = string
 
+// BadGateway すべてのエラーレスポンスの共通の形。
+// エラーの種類によっては、衝突の内容（誰がいつ完了したか、など）の項目が追加される。
+type BadGateway = Error
+
 // BadRequest すべてのエラーレスポンスの共通の形。
 // エラーの種類によっては、衝突の内容（誰がいつ完了したか、など）の項目が追加される。
 type BadRequest = Error
@@ -1582,6 +1696,10 @@ type Internal = Error
 // NotFound すべてのエラーレスポンスの共通の形。
 // エラーの種類によっては、衝突の内容（誰がいつ完了したか、など）の項目が追加される。
 type NotFound = Error
+
+// NotImplemented すべてのエラーレスポンスの共通の形。
+// エラーの種類によっては、衝突の内容（誰がいつ完了したか、など）の項目が追加される。
+type NotImplemented = Error
 
 // TooManyRequests すべてのエラーレスポンスの共通の形。
 // エラーの種類によっては、衝突の内容（誰がいつ完了したか、など）の項目が追加される。
@@ -1618,6 +1736,12 @@ type ListSuggestionsParams struct {
 type GetTodayParams struct {
 	// Date 任意。端末での今日の日付（`YYYY-MM-DD`）。省くと、世帯のタイムゾーンでの今日にする。形式の誤りは `fields.date = invalid`
 	Date *string `form:"date,omitempty" json:"date,omitempty"`
+}
+
+// SearchPlacesParams defines parameters for SearchPlaces.
+type SearchPlacesParams struct {
+	// Q 地名。前後の空白を除いて100文字まで（長すぎる場合は `fields.q = too_long`）
+	Q string `form:"q" json:"q"`
 }
 
 // GetPlantCalendarParams defines parameters for GetPlantCalendar.
@@ -1664,6 +1788,9 @@ type CompleteCareTasksJSONRequestBody = CompleteCareTasksRequest
 
 // CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
 type CreateInvitationJSONRequestBody = CreateInvitationRequest
+
+// SetHouseholdLocationJSONRequestBody defines body for SetHouseholdLocation for application/json ContentType.
+type SetHouseholdLocationJSONRequestBody = SetHouseholdLocationRequest
 
 // CreateLocationJSONRequestBody defines body for CreateLocation for application/json ContentType.
 type CreateLocationJSONRequestBody = CreateLocationRequest
@@ -1745,6 +1872,12 @@ type ServerInterface interface {
 	// RevokeInvitation 招待を取り消す（オーナーのみ）
 	// (DELETE /households/{householdId}/invitations/{invitationId})
 	RevokeInvitation(w http.ResponseWriter, r *http.Request, householdId HouseholdId, invitationId openapi_types.UUID)
+	// ClearHouseholdLocation 世帯の位置を解除する（オーナーのみ）
+	// (DELETE /households/{householdId}/location)
+	ClearHouseholdLocation(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
+	// SetHouseholdLocation 世帯の位置を設定・変更する（オーナーのみ）
+	// (PUT /households/{householdId}/location)
+	SetHouseholdLocation(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
 	// ListLocations 世帯の置き場所の一覧
 	// (GET /households/{householdId}/locations)
 	ListLocations(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
@@ -1814,6 +1947,9 @@ type ServerInterface interface {
 	// UpdateNote メモの本文を変える（作成者本人かオーナー）
 	// (PATCH /notes/{noteId})
 	UpdateNote(w http.ResponseWriter, r *http.Request, noteId NoteId)
+	// SearchPlaces 地名から、世帯の位置の候補を探す
+	// (GET /places)
+	SearchPlaces(w http.ResponseWriter, r *http.Request, params SearchPlacesParams)
 	// DeletePlant 植物を削除する（編集者以上）
 	// (DELETE /plants/{plantId})
 	DeletePlant(w http.ResponseWriter, r *http.Request, plantId PlantId)
@@ -2081,6 +2217,58 @@ func (siw *ServerInterfaceWrapper) RevokeInvitation(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeInvitation(w, r, householdId, invitationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ClearHouseholdLocation operation middleware
+func (siw *ServerInterfaceWrapper) ClearHouseholdLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", r.PathValue("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearHouseholdLocation(w, r, householdId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHouseholdLocation operation middleware
+func (siw *ServerInterfaceWrapper) SetHouseholdLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", r.PathValue("householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHouseholdLocation(w, r, householdId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2723,6 +2911,39 @@ func (siw *ServerInterfaceWrapper) UpdateNote(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateNote(w, r, noteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchPlaces operation middleware
+func (siw *ServerInterfaceWrapper) SearchPlaces(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchPlacesParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchPlaces(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3579,6 +3800,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/households", wrapper.CreateHousehold)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/households/{householdId}", wrapper.DeleteHousehold)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/households/{householdId}", wrapper.UpdateHousehold)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/households/{householdId}/location", wrapper.ClearHouseholdLocation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/households/{householdId}/location", wrapper.SetHouseholdLocation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/households/{householdId}/members", wrapper.ListMembers)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/households/{householdId}/members/{userId}", wrapper.RemoveMember)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/households/{householdId}/members/{userId}", wrapper.UpdateMemberRole)
@@ -3625,9 +3848,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/suggestions/{suggestionId}/dismiss", wrapper.DismissSuggestion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/plants/{plantId}/calendar", wrapper.GetPlantCalendar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/species", wrapper.SearchSpecies)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/places", wrapper.SearchPlaces)
 
 	return m
 }
+
+type BadGatewayJSONResponse Error
 
 type BadRequestJSONResponse Error
 
@@ -3640,6 +3866,8 @@ type GoneJSONResponse Error
 type InternalJSONResponse Error
 
 type NotFoundJSONResponse Error
+
+type NotImplementedJSONResponse Error
 
 type TooManyRequestsResponseHeaders struct {
 	RetryAfter *int
@@ -4367,6 +4595,233 @@ func (response RevokeInvitation500JSONResponse) VisitRevokeInvitationResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearHouseholdLocationRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+}
+
+type ClearHouseholdLocationResponseObject interface {
+	VisitClearHouseholdLocationResponse(w http.ResponseWriter) error
+}
+
+type ClearHouseholdLocation200JSONResponse Household
+
+func (response ClearHouseholdLocation200JSONResponse) VisitClearHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearHouseholdLocation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ClearHouseholdLocation400JSONResponse) VisitClearHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearHouseholdLocation401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ClearHouseholdLocation401JSONResponse) VisitClearHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearHouseholdLocation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ClearHouseholdLocation403JSONResponse) VisitClearHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearHouseholdLocation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ClearHouseholdLocation404JSONResponse) VisitClearHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearHouseholdLocation500JSONResponse struct{ InternalJSONResponse }
+
+func (response ClearHouseholdLocation500JSONResponse) VisitClearHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearHouseholdLocation501JSONResponse struct{ NotImplementedJSONResponse }
+
+func (response ClearHouseholdLocation501JSONResponse) VisitClearHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdLocationRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	Body        *SetHouseholdLocationJSONRequestBody
+}
+
+type SetHouseholdLocationResponseObject interface {
+	VisitSetHouseholdLocationResponse(w http.ResponseWriter) error
+}
+
+type SetHouseholdLocation200JSONResponse Household
+
+func (response SetHouseholdLocation200JSONResponse) VisitSetHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdLocation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SetHouseholdLocation400JSONResponse) VisitSetHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdLocation401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SetHouseholdLocation401JSONResponse) VisitSetHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdLocation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SetHouseholdLocation403JSONResponse) VisitSetHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdLocation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SetHouseholdLocation404JSONResponse) VisitSetHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdLocation422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SetHouseholdLocation422JSONResponse) VisitSetHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdLocation500JSONResponse struct{ InternalJSONResponse }
+
+func (response SetHouseholdLocation500JSONResponse) VisitSetHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdLocation501JSONResponse struct{ NotImplementedJSONResponse }
+
+func (response SetHouseholdLocation501JSONResponse) VisitSetHouseholdLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(501)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6430,6 +6885,112 @@ func (response UpdateNote500JSONResponse) VisitUpdateNoteResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchPlacesRequestObject struct {
+	Params SearchPlacesParams
+}
+
+type SearchPlacesResponseObject interface {
+	VisitSearchPlacesResponse(w http.ResponseWriter) error
+}
+
+type SearchPlaces200JSONResponse PlaceSearchResult
+
+func (response SearchPlaces200JSONResponse) VisitSearchPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchPlaces400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SearchPlaces400JSONResponse) VisitSearchPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchPlaces401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SearchPlaces401JSONResponse) VisitSearchPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchPlaces422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SearchPlaces422JSONResponse) VisitSearchPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchPlaces500JSONResponse struct{ InternalJSONResponse }
+
+func (response SearchPlaces500JSONResponse) VisitSearchPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchPlaces501JSONResponse struct{ NotImplementedJSONResponse }
+
+func (response SearchPlaces501JSONResponse) VisitSearchPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchPlaces502JSONResponse struct{ BadGatewayJSONResponse }
+
+func (response SearchPlaces502JSONResponse) VisitSearchPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8785,6 +9346,12 @@ type StrictServerInterface interface {
 	// RevokeInvitation 招待を取り消す（オーナーのみ）
 	// (DELETE /households/{householdId}/invitations/{invitationId})
 	RevokeInvitation(ctx context.Context, request RevokeInvitationRequestObject) (RevokeInvitationResponseObject, error)
+	// ClearHouseholdLocation 世帯の位置を解除する（オーナーのみ）
+	// (DELETE /households/{householdId}/location)
+	ClearHouseholdLocation(ctx context.Context, request ClearHouseholdLocationRequestObject) (ClearHouseholdLocationResponseObject, error)
+	// SetHouseholdLocation 世帯の位置を設定・変更する（オーナーのみ）
+	// (PUT /households/{householdId}/location)
+	SetHouseholdLocation(ctx context.Context, request SetHouseholdLocationRequestObject) (SetHouseholdLocationResponseObject, error)
 	// ListLocations 世帯の置き場所の一覧
 	// (GET /households/{householdId}/locations)
 	ListLocations(ctx context.Context, request ListLocationsRequestObject) (ListLocationsResponseObject, error)
@@ -8854,6 +9421,9 @@ type StrictServerInterface interface {
 	// UpdateNote メモの本文を変える（作成者本人かオーナー）
 	// (PATCH /notes/{noteId})
 	UpdateNote(ctx context.Context, request UpdateNoteRequestObject) (UpdateNoteResponseObject, error)
+	// SearchPlaces 地名から、世帯の位置の候補を探す
+	// (GET /places)
+	SearchPlaces(ctx context.Context, request SearchPlacesRequestObject) (SearchPlacesResponseObject, error)
 	// DeletePlant 植物を削除する（編集者以上）
 	// (DELETE /plants/{plantId})
 	DeletePlant(ctx context.Context, request DeletePlantRequestObject) (DeletePlantResponseObject, error)
@@ -9193,6 +9763,65 @@ func (sh *strictHandler) RevokeInvitation(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeInvitationResponseObject); ok {
 		if err := validResponse.VisitRevokeInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ClearHouseholdLocation operation middleware
+func (sh *strictHandler) ClearHouseholdLocation(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	var request ClearHouseholdLocationRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ClearHouseholdLocation(ctx, request.(ClearHouseholdLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearHouseholdLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearHouseholdLocationResponseObject); ok {
+		if err := validResponse.VisitClearHouseholdLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHouseholdLocation operation middleware
+func (sh *strictHandler) SetHouseholdLocation(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	var request SetHouseholdLocationRequestObject
+
+	request.HouseholdId = householdId
+
+	var body SetHouseholdLocationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetHouseholdLocation(ctx, request.(SetHouseholdLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHouseholdLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHouseholdLocationResponseObject); ok {
+		if err := validResponse.VisitSetHouseholdLocationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9861,6 +10490,32 @@ func (sh *strictHandler) UpdateNote(w http.ResponseWriter, r *http.Request, note
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateNoteResponseObject); ok {
 		if err := validResponse.VisitUpdateNoteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SearchPlaces operation middleware
+func (sh *strictHandler) SearchPlaces(w http.ResponseWriter, r *http.Request, params SearchPlacesParams) {
+	var request SearchPlacesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SearchPlaces(ctx, request.(SearchPlacesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SearchPlaces")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchPlacesResponseObject); ok {
+		if err := validResponse.VisitSearchPlacesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

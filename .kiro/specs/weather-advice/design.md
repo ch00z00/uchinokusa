@@ -469,9 +469,9 @@ type WeatherRepository interface {
 
 | メソッド | パス | 概要 | 主なエラー |
 |---|---|---|---|
-| PUT | `/households/{hid}/location` | 世帯の位置の設定・変更（オーナー） | 400、403、404 |
+| PUT | `/households/{hid}/location` | 世帯の位置の設定・変更（オーナー） | 403、404、422 |
 | DELETE | `/households/{hid}/location` | 世帯の位置の解除（オーナー） | 403、404 |
-| GET | `/places?q=` | 地名の検索（サインインしていれば誰でも） | 400、502 weather_unavailable |
+| GET | `/places?q=` | 地名の検索（サインインしていれば誰でも） | 422、502 weather_unavailable |
 
 ```typescript
 // 追加する型（OpenAPI で定義し、openapi-typescript で生成する）
@@ -485,6 +485,12 @@ type SetHouseholdLocationRequest = {
   latitude: number;   // 丸める前でよい（サーバーが丸める）
   longitude: number;
   label: string;      // 1〜50文字
+};
+
+// GET /places の応答。provider に応じて、アプリが地名のデータの帰属（Open-Meteo なら GeoNames）を表示する
+type PlaceSearchResult = {
+  places: PlaceCandidate[];
+  provider: string;
 };
 
 type PlaceCandidate = {
@@ -516,6 +522,7 @@ type PlantAdvice = {
 };
 ```
 - **スキップの理由**：MVP のスキップの理由の `bad_weather`（天気が悪い）を使う（要件7-5）。アプリは、天気の「今日は不要」の助言からスキップするとき、この理由を初期値にする。
+- **未実装の間**：API 定義を実装より先に追加する（タスク 1.1）。実装ができるまで、新しいエンドポイントは 501 `not_implemented` を返す。
 - **変更通知**：`ChangeEntity` に `weather` を加える。世帯ごとのイベントで、アプリは今日やること一覧を取り直す。知らない種類は無視する決まりなので、古いアプリでも壊れない。
 
 ### クライアントの構成（アプリ担当が実装する）
@@ -577,7 +584,7 @@ CREATE TABLE weather_forecasts (
 ### 方針
 | 場面 | 扱い |
 |---|---|
-| 位置の入力の誤り（範囲の外・地名が空や長すぎる） | 400、`fields.latitude = invalid` など（MVP の検証エラーと同じ形） |
+| 位置の入力の誤り（範囲の外・地名が空や長すぎる） | 422 `validation_failed`、`fields.latitude = invalid` など（MVP の検証エラーと同じ形） |
 | オーナー以外の位置の変更 | 403（MVP の権限エラー） |
 | 地名の検索で提供元が使えない | 502 `weather_unavailable`。アプリは「いまは検索できません。現在地を使うか、時間をおいてください」を出す |
 | 位置の設定の直後の取得の失敗 | 設定は成功のまま。ログに残し、次の定期実行で取得する |

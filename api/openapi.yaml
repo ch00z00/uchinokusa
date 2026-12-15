@@ -214,6 +214,54 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /households/{householdId}/location:
+    parameters:
+      - $ref: "#/components/parameters/HouseholdId"
+    put:
+      operationId: setHouseholdLocation
+      summary: 世帯の位置を設定・変更する（オーナーのみ）
+      description: |
+        天気の助言のための、世帯のおおよその位置を設定する（weather-advice 要件1）。
+        送った緯度・経度は、サーバーが 0.1度単位に丸めてから保存する（約10km。正確な位置は保存しない）。
+        地名の検索（`GET /places`）の候補、または端末の現在地と、端末で作った地名を送る。
+        設定のあと、その地点の天気予報を取りに行く。取得に失敗しても、位置の設定は成功として返す
+      tags: [household, weather]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetHouseholdLocationRequest" }
+      responses:
+        "200":
+          description: 位置を設定した世帯
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Household" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+    delete:
+      operationId: clearHouseholdLocation
+      summary: 世帯の位置を解除する（オーナーのみ）
+      description: 位置を消し、天気予報の表示と天気の助言を取りやめる。未設定の世帯に送っても成功として返す
+      tags: [household, weather]
+      responses:
+        "200":
+          description: 位置を解除した世帯
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Household" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+
   /households/{householdId}/members:
     parameters:
       - $ref: "#/components/parameters/HouseholdId"
@@ -1373,6 +1421,35 @@ paths:
         "422": { $ref: "#/components/responses/ValidationFailed" }
         "500": { $ref: "#/components/responses/Internal" }
 
+  /places:
+    get:
+      operationId: searchPlaces
+      summary: 地名から、世帯の位置の候補を探す
+      description: |
+        世帯の位置を設定するための、地点の候補を返す（weather-advice 要件1-1）。世帯のデータを読まないので、サインインしていれば誰でも使える。
+        検索は天気の提供元に問い合わせて行う。`q` が2文字未満なら、問い合わせずに空の一覧を返す。
+        候補の近くに、`provider` に応じた地名のデータの帰属を表示する（Open-Meteo なら「Location data based on GeoNames」）
+      tags: [weather]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: 地名。前後の空白を除いて100文字まで（長すぎる場合は `fields.q = too_long`）
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 候補（最大10件）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaceSearchResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "501": { $ref: "#/components/responses/NotImplemented" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+
 components:
   parameters:
     TaskId:
@@ -1521,8 +1598,67 @@ components:
           type: string
         hemisphere:
           $ref: "#/components/schemas/Hemisphere"
+        location:
+          description: 天気の助言のための世帯の位置（weather-advice 要件1）。未設定なら項目がない。メンバー全員に返す
+          $ref: "#/components/schemas/HouseholdLocation"
         createdAt:
           $ref: "#/components/schemas/DateTime"
+
+    HouseholdLocation:
+      description: 世帯のおおよその位置。緯度・経度は 0.1度単位に丸めた値
+      type: object
+      required: [latitude, longitude, label]
+      properties:
+        latitude:
+          type: number
+          examples: [35.6]
+        longitude:
+          type: number
+          examples: [139.7]
+        label:
+          description: 表示用の地名（例：「東京都 世田谷区」）
+          type: string
+
+    SetHouseholdLocationRequest:
+      type: object
+      required: [latitude, longitude, label]
+      properties:
+        latitude:
+          description: -90〜90（範囲の外は `fields.latitude = invalid`）。丸める前の値でよい
+          type: number
+        longitude:
+          description: -180〜180（範囲の外は `fields.longitude = invalid`）。丸める前の値でよい
+          type: number
+        label:
+          description: 表示用の地名。前後の空白を除いて1〜50文字（空は `fields.label = required`、長すぎる場合は `too_long`）
+          type: string
+
+    PlaceSearchResult:
+      type: object
+      required: [places, provider]
+      properties:
+        places:
+          type: array
+          items: { $ref: "#/components/schemas/PlaceCandidate" }
+        provider:
+          description: 検索に使った提供元（例：`open-meteo`）。アプリは、これに応じた帰属を表示する
+          type: string
+
+    PlaceCandidate:
+      description: 地名の検索の候補。緯度・経度は提供元の値（丸める前）で、そのまま `SetHouseholdLocationRequest` に送れる
+      type: object
+      required: [name, latitude, longitude]
+      properties:
+        name:
+          description: 地名（例：「世田谷区」）
+          type: string
+        admin1:
+          description: 都道府県など、地名を含む一番大きな区分（例：「東京都」）。わからなければ項目がない
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
 
     CreateHouseholdRequest:
       type: object
@@ -2150,7 +2286,7 @@ components:
 
     TodayList:
       type: object
-      required: [date, items]
+      required: [date, items, plantAdvice]
       properties:
         date:
           description: 一覧の「今日」
@@ -2162,6 +2298,61 @@ components:
         next:
           description: "`items` が空のときの、直近の次の予定。予定がなければ、項目がない"
           $ref: "#/components/schemas/TodayItem"
+        weather:
+          description: 世帯の位置の今日の天気（weather-advice 要件3）。世帯の位置が未設定、または今日の予報がなければ、項目がない
+          $ref: "#/components/schemas/TodayWeather"
+        plantAdvice:
+          description: |
+            タスクに結びつかない、今日有効な提案（例：屋外の植物を室内に取り込む。weather-advice 要件7-4）。なければ空。
+            タスクへの提案は、これまでどおり各項目の `suggestions` に入る
+          type: array
+          items:
+            $ref: "#/components/schemas/PlantAdvice"
+
+    TodayWeather:
+      description: 今日の天気。保存済みの予報を返し、天気の提供元には問い合わせない
+      type: object
+      required: [label, date, fetchedAt, stale, provider]
+      properties:
+        label:
+          description: 世帯の位置の地名
+          type: string
+        date:
+          $ref: "#/components/schemas/Date"
+        weatherCode:
+          description: WMO の天気コード（0：快晴、61：雨 など）。アプリが文言とアイコンに変える。わからなければ項目がない
+          type: integer
+        tempMaxC:
+          description: 最高気温（℃）。わからなければ項目がない
+          type: number
+        tempMinC:
+          description: 最低気温（℃）。わからなければ項目がない
+          type: number
+        precipProbability:
+          description: 降水確率の最大（%）。わからなければ項目がない
+          type: integer
+        fetchedAt:
+          description: 予報を取得した日時
+          $ref: "#/components/schemas/DateTime"
+        stale:
+          description: 取得から12時間を過ぎた古い予報なら true。アプリは取得した時刻を添えて表示する
+          type: boolean
+        provider:
+          description: 予報の提供元（例：`open-meteo`）。アプリは、これに応じた帰属を天気の表示の近くに置く（Open-Meteo なら「Weather data by Open-Meteo.com」のリンク）
+          type: string
+
+    PlantAdvice:
+      description: タスクに結びつかない提案と、その対象の植物
+      type: object
+      required: [plantId, plantName, suggestion]
+      properties:
+        plantId:
+          type: string
+          format: uuid
+        plantName:
+          type: string
+        suggestion:
+          $ref: "#/components/schemas/Suggestion"
 
     TodayItem:
       type: object
@@ -2581,6 +2772,8 @@ components:
         | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
         | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
         | `internal` | 500 | サーバーの障害 |
+        | `not_implemented` | 501 | 定義はあるが、サーバーの実装がまだ（開発中の一時的な状態） |
+        | `weather_unavailable` | 502 | 天気の提供元に問い合わせられない（地名の検索など）。時間をおいて送り直す |
       type: string
       enum:
         - bad_request
@@ -2600,6 +2793,8 @@ components:
         - invitation_invalid
         - rate_limited
         - internal
+        - not_implemented
+        - weather_unavailable
 
     Error:
       description: |
@@ -2670,6 +2865,16 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     Internal:
       description: サーバーの障害
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotImplemented:
+      description: サーバーの実装がまだ
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    BadGateway:
+      description: 天気の提供元に問い合わせられない
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

@@ -62,6 +62,8 @@ func errorResponse(err error) (int, oapi.Error) {
 		return http.StatusGone, oapi.Error{Code: oapi.ErrorCodeInvitationInvalid, Message: "invitation is expired, revoked, or unknown"}
 	case errors.As(err, &rateLimited):
 		return http.StatusTooManyRequests, oapi.Error{Code: oapi.ErrorCodeRateLimited, Message: "too many requests"}
+	case errors.Is(err, domain.ErrNotImplemented):
+		return http.StatusNotImplemented, oapi.Error{Code: oapi.ErrorCodeNotImplemented, Message: "not implemented yet"}
 	case errors.Is(err, domain.ErrNotFound):
 		return http.StatusNotFound, oapi.Error{Code: oapi.ErrorCodeNotFound, Message: "not found"}
 	case errors.As(err, &conflict):

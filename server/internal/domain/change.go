@@ -14,6 +14,9 @@ const (
 	ChangeMember     ChangeEntity = "member" // EntityID はユーザーの ID
 	ChangeHousehold  ChangeEntity = "household"
 	ChangeSuggestion ChangeEntity = "suggestion"
+	// ChangeWeather は、世帯の位置の天気予報が変わったことを表す（weather-advice 要件7-8）。EntityID は世帯の ID。
+	// アプリは、今日やること一覧を取り直す
+	ChangeWeather ChangeEntity = "weather"
 )
 
 // ChangeOp は、変更の操作である。

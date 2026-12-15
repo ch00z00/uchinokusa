@@ -79,6 +79,10 @@
   - 天気の助言は、既存の提案（`suggestions`）の形で届く。`providerId` は `weather.v1`、文言のキーは `weather.*`
   - 変更通知に `weather` の種類が増える（今日やること一覧を取り直す）
   - 現在地には `expo-location` を使う想定（座標から地名は端末の機能で作る。Open-Meteo に座標から地名を引く API がないため）
+  - **1.1 で API 定義を追加した（2026-12-15）。アプリの型チェック（`npx tsc --noEmit`）が、次の2つで落ちる。アプリ担当が直す**
+    - `ErrorCode` に `not_implemented`（501。実装がまだのエンドポイント）と `weather_unavailable`（502。天気の提供元に問い合わせられない）を足したので、`src/api/errors.ts` の一覧と、`errors.*` の文言が要る（アプリは、コードが増えたら型エラーで気づくように作ってある）
+    - `TodayList.plantAdvice` を必須の配列にしたので、テストの仮データ（`src/features/today/__tests__/TodayScreen.role.test.tsx` の `withTasks`・`empty`）に `plantAdvice: []` が要る
+    - 新しいエンドポイント（`PUT`/`DELETE /households/{householdId}/location`、`GET /places`）は、サーバーの実装（1.3・2.3）ができるまで 501 を返す。今日やること一覧の `weather` は、5.1 までは返らない（`plantAdvice` はいつも `[]`）
 - 決めたこと：
   - 天気の提供元は Open-Meteo（docs/decisions/0039）。海外に広げるときは Google の Weather API なども比べて見直す
   - 世帯の位置を設定できるのはオーナーだけ

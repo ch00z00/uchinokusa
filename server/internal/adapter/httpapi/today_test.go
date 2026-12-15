@@ -82,6 +82,22 @@ func TestGetToday(t *testing.T) {
 		}
 	})
 
+	t.Run("タスクに結びつかない助言がなくても、plantAdvice は空の配列で返し、天気がなければ weather を省く", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, newTodayRouter(t, &fakeTodayService{}), http.MethodGet, "/v1/households/"+testHousehold.ID.String()+"/today", "Bearer "+validToken, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d (%s)", rec.Code, rec.Body.String())
+		}
+		got := decode[map[string]json.RawMessage](t, rec)
+		// null ではなく [] で返す（アプリが null を扱わずに済むよう、API 定義で必須の配列にしている）
+		if string(got["plantAdvice"]) != "[]" {
+			t.Errorf("plantAdvice = %s, want []", got["plantAdvice"])
+		}
+		if _, ok := got["weather"]; ok {
+			t.Errorf("weather = %s, want absent", got["weather"])
+		}
+	})
+
 	t.Run("今日やることがなければ、空の items と次の予定を返す", func(t *testing.T) {
 		t.Parallel()
 		today := &fakeTodayService{}

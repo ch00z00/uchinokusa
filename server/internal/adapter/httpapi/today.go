@@ -20,7 +20,8 @@ func (s *server) GetToday(ctx context.Context, req oapi.GetTodayRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	out := oapi.GetToday200JSONResponse{Date: toDate(list.Date), Items: make([]oapi.TodayItem, len(list.Items))}
+	// plantAdvice は必須の配列なので、なくても null ではなく [] にする（中身はタスク 5.1 で入れる）
+	out := oapi.GetToday200JSONResponse{Date: toDate(list.Date), Items: make([]oapi.TodayItem, len(list.Items)), PlantAdvice: []oapi.PlantAdvice{}}
 	for i, item := range list.Items {
 		out.Items[i] = toTodayItem(item)
 	}
