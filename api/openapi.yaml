@@ -158,6 +158,9 @@ paths:
     post:
       operationId: createHousehold
       summary: 世帯を作成し、作成したユーザーをオーナーにする
+      description: |
+        地域の都道府県と市区町村がそろっていれば、サーバーがそこから天気の地点を引く（weather-advice 要件1）。
+        天気の提供元に問い合わせられない・地点が見つからない場合も、世帯の作成は成功として返し、状態を `weatherStatus` で示す
       tags: [household]
       requestBody:
         required: true
@@ -181,7 +184,9 @@ paths:
     patch:
       operationId: updateHousehold
       summary: 世帯名・地域を変更する（オーナーのみ）
-      description: 送った項目だけを変更する。地域を未設定に戻すには、空文字を送る
+      description: |
+        送った項目だけを変更する。地域を未設定に戻すには、空文字を送る。
+        地域が変わったら、サーバーが天気の地点を引き直す（weather-advice 要件1）。天気の提供元に問い合わせられない・地点が見つからない場合も、変更は成功として返し、状態を `weatherStatus` で示す
       tags: [household]
       requestBody:
         required: true
@@ -213,54 +218,6 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/Internal" }
-
-  /households/{householdId}/location:
-    parameters:
-      - $ref: "#/components/parameters/HouseholdId"
-    put:
-      operationId: setHouseholdLocation
-      summary: 世帯の位置を設定・変更する（オーナーのみ）
-      description: |
-        天気の助言のための、世帯のおおよその位置を設定する（weather-advice 要件1）。
-        送った緯度・経度は、サーバーが 0.1度単位に丸めてから保存する（約10km。正確な位置は保存しない）。
-        地名の検索（`GET /places`）の候補、または端末の現在地と、端末で作った地名を送る。
-        設定のあと、その地点の天気予報を取りに行く。取得に失敗しても、位置の設定は成功として返す
-      tags: [household, weather]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/SetHouseholdLocationRequest" }
-      responses:
-        "200":
-          description: 位置を設定した世帯
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Household" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "422": { $ref: "#/components/responses/ValidationFailed" }
-        "500": { $ref: "#/components/responses/Internal" }
-        "501": { $ref: "#/components/responses/NotImplemented" }
-    delete:
-      operationId: clearHouseholdLocation
-      summary: 世帯の位置を解除する（オーナーのみ）
-      description: 位置を消し、天気予報の表示と天気の助言を取りやめる。未設定の世帯に送っても成功として返す
-      tags: [household, weather]
-      responses:
-        "200":
-          description: 位置を解除した世帯
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Household" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "500": { $ref: "#/components/responses/Internal" }
-        "501": { $ref: "#/components/responses/NotImplemented" }
 
   /households/{householdId}/members:
     parameters:
@@ -1421,35 +1378,6 @@ paths:
         "422": { $ref: "#/components/responses/ValidationFailed" }
         "500": { $ref: "#/components/responses/Internal" }
 
-  /places:
-    get:
-      operationId: searchPlaces
-      summary: 地名から、世帯の位置の候補を探す
-      description: |
-        世帯の位置を設定するための、地点の候補を返す（weather-advice 要件1-1）。世帯のデータを読まないので、サインインしていれば誰でも使える。
-        検索は天気の提供元に問い合わせて行う。`q` が2文字未満なら、問い合わせずに空の一覧を返す。
-        候補の近くに、`provider` に応じた地名のデータの帰属を表示する（Open-Meteo なら「Location data based on GeoNames」）
-      tags: [weather]
-      parameters:
-        - name: q
-          in: query
-          required: true
-          description: 地名。前後の空白を除いて100文字まで（長すぎる場合は `fields.q = too_long`）
-          schema:
-            type: string
-      responses:
-        "200":
-          description: 候補（最大10件）
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PlaceSearchResult" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "422": { $ref: "#/components/responses/ValidationFailed" }
-        "500": { $ref: "#/components/responses/Internal" }
-        "501": { $ref: "#/components/responses/NotImplemented" }
-        "502": { $ref: "#/components/responses/BadGateway" }
-
 components:
   parameters:
     TaskId:
@@ -1578,7 +1506,7 @@ components:
     Household:
       description: 世帯。`role` はリクエストしたユーザーのロール
       type: object
-      required: [id, name, role, timeZone, hemisphere, createdAt]
+      required: [id, name, role, timeZone, hemisphere, weatherStatus, createdAt]
       properties:
         id:
           type: string
@@ -1598,67 +1526,36 @@ components:
           type: string
         hemisphere:
           $ref: "#/components/schemas/Hemisphere"
+        weatherStatus:
+          $ref: "#/components/schemas/WeatherStatus"
         location:
-          description: 天気の助言のための世帯の位置（weather-advice 要件1）。未設定なら項目がない。メンバー全員に返す
+          description: 天気に使っている世帯の地点。`weatherStatus` が `active` のときだけある。メンバー全員に返す
           $ref: "#/components/schemas/HouseholdLocation"
         createdAt:
           $ref: "#/components/schemas/DateTime"
 
     HouseholdLocation:
-      description: 世帯のおおよその位置。緯度・経度は 0.1度単位に丸めた値
+      description: |
+        天気に使っている世帯の地点（weather-advice 要件1）。地点は、世帯の地域（都道府県・市区町村）から、サーバーが自動で決める。
+        座標は返さない（地点の座標は、地名のデータから引いた値を 0.1度に丸めたもので、アプリでは使わないため）
       type: object
-      required: [latitude, longitude, label]
+      required: [label]
       properties:
-        latitude:
-          type: number
-          examples: [35.6]
-        longitude:
-          type: number
-          examples: [139.7]
         label:
-          description: 表示用の地名（例：「東京都 世田谷区」）
+          description: 表示用の地名。世帯の地域からつくる（例：「東京都 世田谷区」）
           type: string
 
-    SetHouseholdLocationRequest:
-      type: object
-      required: [latitude, longitude, label]
-      properties:
-        latitude:
-          description: -90〜90（範囲の外は `fields.latitude = invalid`）。丸める前の値でよい
-          type: number
-        longitude:
-          description: -180〜180（範囲の外は `fields.longitude = invalid`）。丸める前の値でよい
-          type: number
-        label:
-          description: 表示用の地名。前後の空白を除いて1〜50文字（空は `fields.label = required`、長すぎる場合は `too_long`）
-          type: string
+    WeatherStatus:
+      description: |
+        世帯の地域から天気の地点が決まっているか（weather-advice 要件1）。アプリは地域の行に状態を出す。
+        - `active`：地点が決まり、天気を使っている。`Household.location` がある
+        - `pending`：地域はそろっているが、天気の提供元に問い合わせられず、地点をまだ引けていない。サーバーがあとで引き直す
+        - `place_not_found`：地域の市区町村から地点が見つからない。市区町村の書き方を変えると見つかることがある
+        - `region_incomplete`：地域の都道府県または市区町村が未設定なので、天気を使わない
 
-    PlaceSearchResult:
-      type: object
-      required: [places, provider]
-      properties:
-        places:
-          type: array
-          items: { $ref: "#/components/schemas/PlaceCandidate" }
-        provider:
-          description: 検索に使った提供元（例：`open-meteo`）。アプリは、これに応じた帰属を表示する
-          type: string
-
-    PlaceCandidate:
-      description: 地名の検索の候補。緯度・経度は提供元の値（丸める前）で、そのまま `SetHouseholdLocationRequest` に送れる
-      type: object
-      required: [name, latitude, longitude]
-      properties:
-        name:
-          description: 地名（例：「世田谷区」）
-          type: string
-        admin1:
-          description: 都道府県など、地名を含む一番大きな区分（例：「東京都」）。わからなければ項目がない
-          type: string
-        latitude:
-          type: number
-        longitude:
-          type: number
+        値は今後も追加されうるため、アプリは知らない値のとき状態を出さない
+      type: string
+      enum: [active, pending, place_not_found, region_incomplete]
 
     CreateHouseholdRequest:
       type: object
@@ -2299,7 +2196,7 @@ components:
           description: "`items` が空のときの、直近の次の予定。予定がなければ、項目がない"
           $ref: "#/components/schemas/TodayItem"
         weather:
-          description: 世帯の位置の今日の天気（weather-advice 要件3）。世帯の位置が未設定、または今日の予報がなければ、項目がない
+          description: 天気に使っている地点の今日の天気（weather-advice 要件3）。`weatherStatus` が `active` でない、または今日の予報がなければ、項目がない
           $ref: "#/components/schemas/TodayWeather"
         plantAdvice:
           description: |
@@ -2315,7 +2212,7 @@ components:
       required: [label, date, fetchedAt, stale, provider]
       properties:
         label:
-          description: 世帯の位置の地名
+          description: 天気に使っている地点の地名（`Household.location.label` と同じ。例：「東京都 世田谷区」）
           type: string
         date:
           $ref: "#/components/schemas/Date"
@@ -2772,8 +2669,6 @@ components:
         | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
         | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
         | `internal` | 500 | サーバーの障害 |
-        | `not_implemented` | 501 | 定義はあるが、サーバーの実装がまだ（開発中の一時的な状態） |
-        | `weather_unavailable` | 502 | 天気の提供元に問い合わせられない（地名の検索など）。時間をおいて送り直す |
       type: string
       enum:
         - bad_request
@@ -2793,8 +2688,6 @@ components:
         - invitation_invalid
         - rate_limited
         - internal
-        - not_implemented
-        - weather_unavailable
 
     Error:
       description: |
@@ -2865,16 +2758,6 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     Internal:
       description: サーバーの障害
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
-    NotImplemented:
-      description: サーバーの実装がまだ
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Error" }
-    BadGateway:
-      description: 天気の提供元に問い合わせられない
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

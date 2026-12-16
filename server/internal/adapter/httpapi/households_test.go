@@ -81,7 +81,11 @@ type householdBody struct {
 	RegionCity       *string `json:"regionCity"`
 	TimeZone         string  `json:"timeZone"`
 	Hemisphere       string  `json:"hemisphere"`
-	CreatedAt        string  `json:"createdAt"`
+	WeatherStatus    string  `json:"weatherStatus"`
+	Location         *struct {
+		Label string `json:"label"`
+	} `json:"location"`
+	CreatedAt string `json:"createdAt"`
 }
 
 func TestCreateHousehold(t *testing.T) {
@@ -118,6 +122,41 @@ func TestCreateHousehold(t *testing.T) {
 			t.Errorf("fields = %v", got.Fields)
 		}
 	})
+}
+
+// 天気の地点を地域から引く処理（weather-advice のタスク 2.3）ができるまでは、地域がそろっていれば pending、
+// そろっていなければ region_incomplete を返し、location は返さない。
+func TestHouseholdWeatherStatusBeforeLookup(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		region domain.Region
+		want   string
+	}{
+		{"都道府県と市区町村がそろっている", domain.Region{Prefecture: "東京都", City: "世田谷区"}, "pending"},
+		{"都道府県だけ", domain.Region{Prefecture: "東京都"}, "region_incomplete"},
+		{"市区町村だけ", domain.Region{City: "世田谷区"}, "region_incomplete"},
+		{"未設定", domain.Region{}, "region_incomplete"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := testHousehold
+			h.Region = tc.region
+			rec := serve(t, newHouseholdRouter(t, &fakeHouseholdService{list: []domain.HouseholdWithRole{h}}),
+				http.MethodGet, "/v1/households", "Bearer "+validToken, "")
+			got := decode[struct{ Households []householdBody }](t, rec).Households
+			if len(got) != 1 {
+				t.Fatalf("households = %+v", got)
+			}
+			if got[0].WeatherStatus != tc.want {
+				t.Errorf("weatherStatus = %q, want %q", got[0].WeatherStatus, tc.want)
+			}
+			if got[0].Location != nil {
+				t.Errorf("location = %+v, want omitted", got[0].Location)
+			}
+		})
+	}
 }
 
 func TestListHouseholds(t *testing.T) {

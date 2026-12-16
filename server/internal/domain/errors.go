@@ -18,9 +18,6 @@ var (
 	// ErrInvitationInvalid は、招待が期限切れ・取り消し済み・存在しないことを表す（要件3-5）。
 	// 理由を区別しないのは、総当たりする人に「このコードは存在する」と知らせないためである。
 	ErrInvitationInvalid = errors.New("invitation invalid")
-	// ErrNotImplemented は、API 定義にはあるが、サーバーの実装がまだであることを表す。
-	// API 定義を実装より先に追加し、アプリが型に沿って先に作り始められるようにするために使う（weather-advice のタスク 1.1）。
-	ErrNotImplemented = errors.New("not implemented")
 )
 
 // ConflictAlreadyMember は、すでに世帯のメンバーである人が招待を受けたときの衝突のコードである（要件3-6）。

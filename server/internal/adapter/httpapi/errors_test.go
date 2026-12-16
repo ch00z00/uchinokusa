@@ -75,12 +75,6 @@ func TestWriteError(t *testing.T) {
 			wantCode:   "conflict",
 		},
 		{
-			name:       "実装がまだのエンドポイントは 501",
-			err:        domain.ErrNotImplemented,
-			wantStatus: http.StatusNotImplemented,
-			wantCode:   "not_implemented",
-		},
-		{
 			name:       "それ以外のエラーは 500",
 			err:        errors.New("connection refused"),
 			wantStatus: http.StatusInternalServerError,

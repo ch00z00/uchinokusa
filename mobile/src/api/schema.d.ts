@@ -88,7 +88,11 @@ export interface paths {
         /** 所属するすべての世帯を、自分のロールとともに返す */
         get: operations["listHouseholds"];
         put?: never;
-        /** 世帯を作成し、作成したユーザーをオーナーにする */
+        /**
+         * 世帯を作成し、作成したユーザーをオーナーにする
+         * @description 地域の都道府県と市区町村がそろっていれば、サーバーがそこから天気の地点を引く（weather-advice 要件1）。
+         *     天気の提供元に問い合わせられない・地点が見つからない場合も、世帯の作成は成功として返し、状態を `weatherStatus` で示す
+         */
         post: operations["createHousehold"];
         delete?: never;
         options?: never;
@@ -118,39 +122,10 @@ export interface paths {
         head?: never;
         /**
          * 世帯名・地域を変更する（オーナーのみ）
-         * @description 送った項目だけを変更する。地域を未設定に戻すには、空文字を送る
+         * @description 送った項目だけを変更する。地域を未設定に戻すには、空文字を送る。
+         *     地域が変わったら、サーバーが天気の地点を引き直す（weather-advice 要件1）。天気の提供元に問い合わせられない・地点が見つからない場合も、変更は成功として返し、状態を `weatherStatus` で示す
          */
         patch: operations["updateHousehold"];
-        trace?: never;
-    };
-    "/households/{householdId}/location": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 世帯の ID。所属していない世帯の場合は 404 を返す（存在を明かさない） */
-                householdId: components["parameters"]["HouseholdId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 世帯の位置を設定・変更する（オーナーのみ）
-         * @description 天気の助言のための、世帯のおおよその位置を設定する（weather-advice 要件1）。
-         *     送った緯度・経度は、サーバーが 0.1度単位に丸めてから保存する（約10km。正確な位置は保存しない）。
-         *     地名の検索（`GET /places`）の候補、または端末の現在地と、端末で作った地名を送る。
-         *     設定のあと、その地点の天気予報を取りに行く。取得に失敗しても、位置の設定は成功として返す
-         */
-        put: operations["setHouseholdLocation"];
-        post?: never;
-        /**
-         * 世帯の位置を解除する（オーナーのみ）
-         * @description 位置を消し、天気予報の表示と天気の助言を取りやめる。未設定の世帯に送っても成功として返す
-         */
-        delete: operations["clearHouseholdLocation"];
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/households/{householdId}/members": {
@@ -995,28 +970,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/places": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 地名から、世帯の位置の候補を探す
-         * @description 世帯の位置を設定するための、地点の候補を返す（weather-advice 要件1-1）。世帯のデータを読まないので、サインインしていれば誰でも使える。
-         *     検索は天気の提供元に問い合わせて行う。`q` が2文字未満なら、問い合わせずに空の一覧を返す。
-         *     候補の近くに、`provider` に応じた地名のデータの帰属を表示する（Open-Meteo なら「Location data based on GeoNames」）
-         */
-        get: operations["searchPlaces"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1069,41 +1022,30 @@ export interface components {
             /** @description 世帯の IANA タイムゾーン（現在は `Asia/Tokyo` 固定） */
             timeZone: string;
             hemisphere: components["schemas"]["Hemisphere"];
-            /** @description 天気の助言のための世帯の位置（weather-advice 要件1）。未設定なら項目がない。メンバー全員に返す */
+            weatherStatus: components["schemas"]["WeatherStatus"];
+            /** @description 天気に使っている世帯の地点。`weatherStatus` が `active` のときだけある。メンバー全員に返す */
             location?: components["schemas"]["HouseholdLocation"];
             createdAt: components["schemas"]["DateTime"];
         };
-        /** @description 世帯のおおよその位置。緯度・経度は 0.1度単位に丸めた値 */
+        /**
+         * @description 天気に使っている世帯の地点（weather-advice 要件1）。地点は、世帯の地域（都道府県・市区町村）から、サーバーが自動で決める。
+         *     座標は返さない（地点の座標は、地名のデータから引いた値を 0.1度に丸めたもので、アプリでは使わないため）
+         */
         HouseholdLocation: {
-            /** @example 35.6 */
-            latitude: number;
-            /** @example 139.7 */
-            longitude: number;
-            /** @description 表示用の地名（例：「東京都 世田谷区」） */
+            /** @description 表示用の地名。世帯の地域からつくる（例：「東京都 世田谷区」） */
             label: string;
         };
-        SetHouseholdLocationRequest: {
-            /** @description -90〜90（範囲の外は `fields.latitude = invalid`）。丸める前の値でよい */
-            latitude: number;
-            /** @description -180〜180（範囲の外は `fields.longitude = invalid`）。丸める前の値でよい */
-            longitude: number;
-            /** @description 表示用の地名。前後の空白を除いて1〜50文字（空は `fields.label = required`、長すぎる場合は `too_long`） */
-            label: string;
-        };
-        PlaceSearchResult: {
-            places: components["schemas"]["PlaceCandidate"][];
-            /** @description 検索に使った提供元（例：`open-meteo`）。アプリは、これに応じた帰属を表示する */
-            provider: string;
-        };
-        /** @description 地名の検索の候補。緯度・経度は提供元の値（丸める前）で、そのまま `SetHouseholdLocationRequest` に送れる */
-        PlaceCandidate: {
-            /** @description 地名（例：「世田谷区」） */
-            name: string;
-            /** @description 都道府県など、地名を含む一番大きな区分（例：「東京都」）。わからなければ項目がない */
-            admin1?: string;
-            latitude: number;
-            longitude: number;
-        };
+        /**
+         * @description 世帯の地域から天気の地点が決まっているか（weather-advice 要件1）。アプリは地域の行に状態を出す。
+         *     - `active`：地点が決まり、天気を使っている。`Household.location` がある
+         *     - `pending`：地域はそろっているが、天気の提供元に問い合わせられず、地点をまだ引けていない。サーバーがあとで引き直す
+         *     - `place_not_found`：地域の市区町村から地点が見つからない。市区町村の書き方を変えると見つかることがある
+         *     - `region_incomplete`：地域の都道府県または市区町村が未設定なので、天気を使わない
+         *
+         *     値は今後も追加されうるため、アプリは知らない値のとき状態を出さない
+         * @enum {string}
+         */
+        WeatherStatus: "active" | "pending" | "place_not_found" | "region_incomplete";
         CreateHouseholdRequest: {
             /** @description 前後の空白を除いて1〜30文字。空の場合は `fields.name = required`、長すぎる場合は `too_long` */
             name: string;
@@ -1515,7 +1457,7 @@ export interface components {
             items: components["schemas"]["TodayItem"][];
             /** @description `items` が空のときの、直近の次の予定。予定がなければ、項目がない */
             next?: components["schemas"]["TodayItem"];
-            /** @description 世帯の位置の今日の天気（weather-advice 要件3）。世帯の位置が未設定、または今日の予報がなければ、項目がない */
+            /** @description 天気に使っている地点の今日の天気（weather-advice 要件3）。`weatherStatus` が `active` でない、または今日の予報がなければ、項目がない */
             weather?: components["schemas"]["TodayWeather"];
             /**
              * @description タスクに結びつかない、今日有効な提案（例：屋外の植物を室内に取り込む。weather-advice 要件7-4）。なければ空。
@@ -1525,7 +1467,7 @@ export interface components {
         };
         /** @description 今日の天気。保存済みの予報を返し、天気の提供元には問い合わせない */
         TodayWeather: {
-            /** @description 世帯の位置の地名 */
+            /** @description 天気に使っている地点の地名（`Household.location.label` と同じ。例：「東京都 世田谷区」） */
             label: string;
             date: components["schemas"]["Date"];
             /** @description WMO の天気コード（0：快晴、61：雨 など）。アプリが文言とアイコンに変える。わからなければ項目がない */
@@ -1830,11 +1772,9 @@ export interface components {
          *     | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
          *     | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
          *     | `internal` | 500 | サーバーの障害 |
-         *     | `not_implemented` | 501 | 定義はあるが、サーバーの実装がまだ（開発中の一時的な状態） |
-         *     | `weather_unavailable` | 502 | 天気の提供元に問い合わせられない（地名の検索など）。時間をおいて送り直す |
          * @enum {string}
          */
-        ErrorCode: "bad_request" | "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "last_owner" | "already_member" | "already_completed" | "stale_cycle" | "undo_expired" | "already_responded" | "suggestion_expired" | "owner_transfer_required" | "invitation_invalid" | "rate_limited" | "internal" | "not_implemented" | "weather_unavailable";
+        ErrorCode: "bad_request" | "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "last_owner" | "already_member" | "already_completed" | "stale_cycle" | "undo_expired" | "already_responded" | "suggestion_expired" | "owner_transfer_required" | "invitation_invalid" | "rate_limited" | "internal";
         /**
          * @description すべてのエラーレスポンスの共通の形。
          *     エラーの種類によっては、衝突の内容（誰がいつ完了したか、など）の項目が追加される。
@@ -1931,24 +1871,6 @@ export interface components {
         };
         /** @description サーバーの障害 */
         Internal: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description サーバーの実装がまだ */
-        NotImplemented: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description 天気の提供元に問い合わせられない */
-        BadGateway: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2224,69 +2146,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             500: components["responses"]["Internal"];
-        };
-    };
-    setHouseholdLocation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 世帯の ID。所属していない世帯の場合は 404 を返す（存在を明かさない） */
-                householdId: components["parameters"]["HouseholdId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetHouseholdLocationRequest"];
-            };
-        };
-        responses: {
-            /** @description 位置を設定した世帯 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Household"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            422: components["responses"]["ValidationFailed"];
-            500: components["responses"]["Internal"];
-            501: components["responses"]["NotImplemented"];
-        };
-    };
-    clearHouseholdLocation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 世帯の ID。所属していない世帯の場合は 404 を返す（存在を明かさない） */
-                householdId: components["parameters"]["HouseholdId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 位置を解除した世帯 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Household"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["Internal"];
-            501: components["responses"]["NotImplemented"];
         };
     };
     listMembers: {
@@ -3701,35 +3560,6 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             422: components["responses"]["ValidationFailed"];
             500: components["responses"]["Internal"];
-        };
-    };
-    searchPlaces: {
-        parameters: {
-            query: {
-                /** @description 地名。前後の空白を除いて100文字まで（長すぎる場合は `fields.q = too_long`） */
-                q: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 候補（最大10件） */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlaceSearchResult"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            422: components["responses"]["ValidationFailed"];
-            500: components["responses"]["Internal"];
-            501: components["responses"]["NotImplemented"];
-            502: components["responses"]["BadGateway"];
         };
     };
 }

@@ -70,24 +70,32 @@
   3. 20.3 のサーバー側（2026-12-09 に対応済み。目標をすべて満たした。`make test-perf`、docs/decisions/0038）
   4. Phase 2（天気の助言）の仕様を作る（`/kiro:spec-init`）。仕様は API を持つバックエンド担当が作る（2026-12-15 に要件・設計・タスクを承認済み。下の「Phase 2：天気の助言」）
 
-## Phase 2：天気の助言（2026-12-15 に仕様を承認）
+## Phase 2：天気の助言（2026-12-15 に仕様を承認、2026-12-16 に改訂）
 - 仕様：`.kiro/specs/weather-advice/`（requirements.md・design.md・tasks.md）。実装は `/kiro:spec-impl weather-advice <タスク番号>` で1タスクずつ進める
 - **担当の分け方**：tasks.md の 1〜5 はバックエンド、6 はアプリ、7（通しの E2E）はアプリ（偽物の天気の提供元はバックエンドが 2.2 で用意する）
   - tasks.md の 1〜5 のチェックボックスはバックエンドが、6・7 はアプリ担当が付ける
+- **2026-12-16 の改訂**（アプリ担当からの依頼。ユーザーと決定。docs/decisions/0040）：天気の地点は、世帯の地域（都道府県・市区町村）から自動で決める
+  - 地名の検索・端末の現在地・位置の設定と解除の操作は、すべてなくした。天気を使うかどうかの設定も作らない（止めるスイッチは backlog）
+  - 要件1を書き直し、設計の判断2を「(b) 地域の文字列から座標を引く」に改めた。タスクは 1.3（位置の設定・解除の API）をなくし、1.2 を「位置と天気の状態の保存先」、2.3 を「世帯の作成・地域の変更で位置を引く」に組み直した
+  - 地域から位置を引く規則は、Open-Meteo の実際の応答で確かめた（`admin1` は「東京都」のような正式な表記。「世田谷区」はそのままでは見つからず「世田谷」で見つかる、など）。規則と確かめた例は design.md の「openmeteo」の項と 0040
 - **アプリ担当への連絡**（HANDOFF-mobile.md はアプリ担当のファイルなので、ここに書く。ユーザー経由で伝える）
-  - アプリのタスク 6 は、バックエンドのタスク 1.1（天気の機能の API 定義をまとめて追加し、アプリの型も生成する）が終われば始められる。サーバーの実装が追いつくまでは、型に沿った仮のデータで画面を作る（未実装のエンドポイントは 501 を返す）
+  - **改訂した API 定義でタスク 6 を作る**（2026-12-16、`api/openapi.yaml` と `mobile/src/api/schema.d.ts` を更新済み）
+    - 消したもの：`PUT`/`DELETE /households/{householdId}/location`、`GET /places`、`SetHouseholdLocationRequest`・`PlaceSearchResult`・`PlaceCandidate`、エラーのコード `not_implemented`・`weather_unavailable`、応答 `NotImplemented`・`BadGateway`
+    - 足したもの：`Household.weatherStatus`（必須。`active`／`pending`／`place_not_found`／`region_incomplete`。知らない値のときは状態を出さない）
+    - 変えたもの：`Household.location` は `{ label }` だけになった（座標は返さない）。`weatherStatus` が `active` のときだけある。`label` は地域からつくる（例：「東京都 世田谷区」）
+    - 世帯の作成・変更（`POST /households`、`PATCH /households/{id}`）は、要求の形もエラーも変わらない。地点が見つからない・提供元に問い合わせられない場合も、成功として返し、状態を `weatherStatus` で示す
+    - 状態が変わったら（`pending` から `active` になったときなど）、既存の `household` の変更通知が届く。世帯を取り直す
+  - 前回お願いした `errors.ts` への `not_implemented`・`weather_unavailable` の追加は、**不要になった**（コードを消したため）。`TodayList.plantAdvice` は必須のままなので、今日の画面のテストの仮データ（`src/features/today/__tests__/TodayScreen.role.test.tsx`）に `plantAdvice: []` を足す件は残る（2026-12-16 時点で、アプリの型エラーはこの2件だけ）
+  - サーバーの実装ができるまで：`weatherStatus` は、地域がそろっていれば `pending`、そろっていなければ `region_incomplete` を返し、`location` は返さない（1.2・2.3 で本物にする）。今日やること一覧の `weather` は、5.1 までは返らない（`plantAdvice` はいつも `[]`）
+  - **地名のデータの帰属（GeoNames）**：規約を確かめた（0040）。座標を引くためだけに使い、地名のデータを表示しないので、表示の義務はないと読める。ただし手間が小さいので、アプリの中で確認できる場所（設定のライセンスやクレジットの一覧など）に「Location data based on GeoNames」を載せてほしい。地域の行の近くには要らない。天気の「Weather data by Open-Meteo.com」のリンクは、これまでどおり天気の表示の近くに置く
   - 天気の助言は、既存の提案（`suggestions`）の形で届く。`providerId` は `weather.v1`、文言のキーは `weather.*`
   - 変更通知に `weather` の種類が増える（今日やること一覧を取り直す）
-  - 現在地には `expo-location` を使う想定（座標から地名は端末の機能で作る。Open-Meteo に座標から地名を引く API がないため）
-  - **1.1 で API 定義を追加した（2026-12-15）。アプリの型チェック（`npx tsc --noEmit`）が、次の2つで落ちる。アプリ担当が直す**
-    - `ErrorCode` に `not_implemented`（501。実装がまだのエンドポイント）と `weather_unavailable`（502。天気の提供元に問い合わせられない）を足したので、`src/api/errors.ts` の一覧と、`errors.*` の文言が要る（アプリは、コードが増えたら型エラーで気づくように作ってある）
-    - `TodayList.plantAdvice` を必須の配列にしたので、テストの仮データ（`src/features/today/__tests__/TodayScreen.role.test.tsx` の `withTasks`・`empty`）に `plantAdvice: []` が要る
-    - 新しいエンドポイント（`PUT`/`DELETE /households/{householdId}/location`、`GET /places`）は、サーバーの実装（1.3・2.3）ができるまで 501 を返す。今日やること一覧の `weather` は、5.1 までは返らない（`plantAdvice` はいつも `[]`）
+  - `expo-location` は要らなくなった（アプリは端末の位置を読まない）
 - 決めたこと：
   - 天気の提供元は Open-Meteo（docs/decisions/0039）。海外に広げるときは Google の Weather API なども比べて見直す
-  - 世帯の位置を設定できるのはオーナーだけ
+  - 天気の地点は世帯の地域から決める（0040）。地域を変えられるのは、MVP どおりオーナーだけ
   - 園芸の値（しきい値）は、タスク 3 で出典を調べてから決める。出典のない規則は使わない
-- Phase 5 の前に確かめること：Open-Meteo の「商用でない使い方」に当てはまるか、気象庁のデータの利用規約。Cloud Scheduler に `weather-fetch`（日本時間 4:30・10:30・16:30・22:30）を登録する
+- Phase 5 の前に確かめること：Open-Meteo の「商用でない使い方」に当てはまるか（Geocoding を含む）、気象庁のデータの利用規約、GeoNames の帰属の扱い。Cloud Scheduler に `weather-fetch`（日本時間 4:30・10:30・16:30・22:30）を登録する
 
 ## アプリ担当とユーザーからの引き継ぎ（2026-11-23。上の「方針の変更」で、2・3 は Phase 5 に回した）
 （当時の方針：11月中に MVP をリリースする。2026-12-07 に見送り）。バックエンドは、アプリと並行して、次のことを上から進める。進み具合は `docs/roadmap.md` の「MVP：リリース準備（バックエンド）」のチェックボックスに付ける（README の進捗に出る）

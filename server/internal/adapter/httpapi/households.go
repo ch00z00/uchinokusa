@@ -61,8 +61,18 @@ func toHousehold(h domain.HouseholdWithRole) oapi.Household {
 		RegionCity:       omitEmpty(h.Region.City),
 		TimeZone:         h.TimeZone,
 		Hemisphere:       oapi.Hemisphere(h.Hemisphere),
+		WeatherStatus:    weatherStatus(h.Region),
 		CreatedAt:        h.CreatedAt.UTC(),
 	}
+}
+
+// weatherStatus は、世帯の天気の状態である。
+// 地域から天気の地点を引く処理（weather-advice のタスク 2.3）ができるまでは、地域がそろっていれば「引き直しを待っている」とする。
+func weatherStatus(r domain.Region) oapi.WeatherStatus {
+	if !r.Complete() {
+		return oapi.WeatherStatusRegionIncomplete
+	}
+	return oapi.WeatherStatusPending
 }
 
 func omitEmpty(s string) *string {

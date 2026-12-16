@@ -24,6 +24,12 @@ type Region struct {
 	City       string // 市区町村
 }
 
+// Complete は、都道府県と市区町村がそろっているかを返す。そろっている世帯だけが、地域から天気の地点を引く
+// （weather-advice 要件1）。同じ名前の市区町村が別の都道府県にあるため、市区町村だけでは引かない。
+func (r Region) Complete() bool {
+	return r.Prefecture != "" && r.City != ""
+}
+
 // HouseholdWithRole は、世帯と、それを見ているユーザーのロールである。
 type HouseholdWithRole struct {
 	Household
