@@ -550,7 +550,7 @@ type PlantAdvice = {
 
 ## データモデル
 
-### 物理データモデル（PostgreSQL、マイグレーション `00007_weather.sql`）
+### 物理データモデル（PostgreSQL、マイグレーション `00007_household_weather.sql`（世帯の列、タスク 1.2）と `00008`（予報のテーブル、タスク 2.1））
 
 ```sql
 -- 世帯の位置と天気の状態（要件1）。位置は地域から引き、active のときだけある
@@ -559,18 +559,18 @@ ALTER TABLE households
   ADD COLUMN weather_lat         numeric(4, 1),
   ADD COLUMN weather_lon         numeric(4, 1),
   ADD COLUMN weather_resolved_at timestamptz,   -- 最後に位置を引いた日時（見つからなかった場合も入れる）
-  ADD CONSTRAINT households_weather_status CHECK (
+  ADD CONSTRAINT households_weather_status_check CHECK (
     weather_status IN ('active', 'pending', 'place_not_found', 'region_incomplete')
   ),
-  ADD CONSTRAINT households_weather_point CHECK (
+  ADD CONSTRAINT households_weather_point_check CHECK (
     (weather_lat IS NULL) = (weather_lon IS NULL)
     AND (weather_status = 'active') = (weather_lat IS NOT NULL)
   ),
-  ADD CONSTRAINT households_weather_range CHECK (
+  ADD CONSTRAINT households_weather_range_check CHECK (
     weather_lat BETWEEN -90 AND 90 AND weather_lon BETWEEN -180 AND 180
   );
 CREATE INDEX households_weather_point_idx ON households (weather_lat, weather_lon) WHERE weather_lat IS NOT NULL;
-CREATE INDEX households_weather_pending_idx ON households (weather_status) WHERE weather_status = 'pending';
+CREATE INDEX households_weather_pending_idx ON households (id) WHERE weather_status = 'pending';
 
 -- すでに地域がそろっている世帯（開発の DB を含む）は、引き直しを待つ状態にし、weather-fetch で位置を引く
 UPDATE households SET weather_status = 'pending'

@@ -14,34 +14,39 @@ import (
 
 const createHouseholdWithOwner = `-- name: CreateHouseholdWithOwner :one
 WITH h AS (
-  INSERT INTO households (name, region_prefecture, region_city)
-  VALUES ($1, $2, $3)
-  RETURNING id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at
+  INSERT INTO households (name, region_prefecture, region_city, weather_status)
+  VALUES ($1, $2, $3, $4)
+  RETURNING id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at, weather_status, weather_lat, weather_lon, weather_resolved_at
 ), m AS (
   INSERT INTO memberships (household_id, user_id, role)
-  SELECT h.id, $4, 'owner' FROM h
+  SELECT h.id, $5, 'owner' FROM h
 )
-SELECT id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at FROM h
+SELECT id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at, weather_status, weather_lat, weather_lon, weather_resolved_at FROM h
 `
 
 type CreateHouseholdWithOwnerParams struct {
 	Name             string
 	RegionPrefecture *string
 	RegionCity       *string
+	WeatherStatus    string
 	OwnerID          uuid.UUID
 }
 
 type CreateHouseholdWithOwnerRow struct {
-	ID               uuid.UUID
-	Name             string
-	RegionPrefecture *string
-	RegionCity       *string
-	TimeZone         string
-	Hemisphere       string
-	Version          int64
-	Attributes       []byte
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                uuid.UUID
+	Name              string
+	RegionPrefecture  *string
+	RegionCity        *string
+	TimeZone          string
+	Hemisphere        string
+	Version           int64
+	Attributes        []byte
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	WeatherStatus     string
+	WeatherLat        *float64
+	WeatherLon        *float64
+	WeatherResolvedAt *time.Time
 }
 
 // 世帯と、作成したユーザーのオーナーのメンバーシップを、1つの文で作る（片方だけができることがない）
@@ -50,6 +55,7 @@ func (q *Queries) CreateHouseholdWithOwner(ctx context.Context, arg CreateHouseh
 		arg.Name,
 		arg.RegionPrefecture,
 		arg.RegionCity,
+		arg.WeatherStatus,
 		arg.OwnerID,
 	)
 	var i CreateHouseholdWithOwnerRow
@@ -64,6 +70,10 @@ func (q *Queries) CreateHouseholdWithOwner(ctx context.Context, arg CreateHouseh
 		&i.Attributes,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WeatherStatus,
+		&i.WeatherLat,
+		&i.WeatherLon,
+		&i.WeatherResolvedAt,
 	)
 	return i, err
 }
@@ -79,7 +89,7 @@ func (q *Queries) DeleteHousehold(ctx context.Context, id uuid.UUID) error {
 }
 
 const getHousehold = `-- name: GetHousehold :one
-SELECT id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at FROM households WHERE id = $1
+SELECT id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at, weather_status, weather_lat, weather_lon, weather_resolved_at FROM households WHERE id = $1
 `
 
 func (q *Queries) GetHousehold(ctx context.Context, id uuid.UUID) (Household, error) {
@@ -96,12 +106,43 @@ func (q *Queries) GetHousehold(ctx context.Context, id uuid.UUID) (Household, er
 		&i.Attributes,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WeatherStatus,
+		&i.WeatherLat,
+		&i.WeatherLon,
+		&i.WeatherResolvedAt,
+	)
+	return i, err
+}
+
+const getHouseholdForUpdate = `-- name: GetHouseholdForUpdate :one
+SELECT id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at, weather_status, weather_lat, weather_lon, weather_resolved_at FROM households WHERE id = $1 FOR UPDATE
+`
+
+// 世帯の変更の前に、行をロックして今の地域を読む（地域が変わったかを判定し、同時の変更と順番をつける）
+func (q *Queries) GetHouseholdForUpdate(ctx context.Context, id uuid.UUID) (Household, error) {
+	row := q.db.QueryRow(ctx, getHouseholdForUpdate, id)
+	var i Household
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.RegionPrefecture,
+		&i.RegionCity,
+		&i.TimeZone,
+		&i.Hemisphere,
+		&i.Version,
+		&i.Attributes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.WeatherStatus,
+		&i.WeatherLat,
+		&i.WeatherLon,
+		&i.WeatherResolvedAt,
 	)
 	return i, err
 }
 
 const listHouseholdsByUser = `-- name: ListHouseholdsByUser :many
-SELECT households.id, households.name, households.region_prefecture, households.region_city, households.time_zone, households.hemisphere, households.version, households.attributes, households.created_at, households.updated_at, memberships.role
+SELECT households.id, households.name, households.region_prefecture, households.region_city, households.time_zone, households.hemisphere, households.version, households.attributes, households.created_at, households.updated_at, households.weather_status, households.weather_lat, households.weather_lon, households.weather_resolved_at, memberships.role
 FROM households
 JOIN memberships ON memberships.household_id = households.id
 WHERE memberships.user_id = $1
@@ -133,6 +174,10 @@ func (q *Queries) ListHouseholdsByUser(ctx context.Context, userID uuid.UUID) ([
 			&i.Household.Attributes,
 			&i.Household.CreatedAt,
 			&i.Household.UpdatedAt,
+			&i.Household.WeatherStatus,
+			&i.Household.WeatherLat,
+			&i.Household.WeatherLon,
+			&i.Household.WeatherResolvedAt,
 			&i.Role,
 		); err != nil {
 			return nil, err
@@ -149,9 +194,13 @@ const updateHousehold = `-- name: UpdateHousehold :one
 UPDATE households SET
   name              = COALESCE($1, name),
   region_prefecture = CASE WHEN $2::boolean THEN $3 ELSE region_prefecture END,
-  region_city       = CASE WHEN $4::boolean THEN $5 ELSE region_city END
-WHERE id = $6
-RETURNING id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at
+  region_city       = CASE WHEN $4::boolean THEN $5 ELSE region_city END,
+  weather_status      = CASE WHEN $6::boolean THEN $7::text ELSE weather_status END,
+  weather_lat         = CASE WHEN $6::boolean THEN NULL ELSE weather_lat END,
+  weather_lon         = CASE WHEN $6::boolean THEN NULL ELSE weather_lon END,
+  weather_resolved_at = CASE WHEN $6::boolean THEN NULL ELSE weather_resolved_at END
+WHERE id = $8
+RETURNING id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at, weather_status, weather_lat, weather_lon, weather_resolved_at
 `
 
 type UpdateHouseholdParams struct {
@@ -160,10 +209,13 @@ type UpdateHouseholdParams struct {
 	RegionPrefecture *string
 	SetCity          bool
 	RegionCity       *string
+	ResetWeather     bool
+	WeatherStatus    string
 	ID               uuid.UUID
 }
 
-// name は NULL なら変えない。地域は set_* が true のときだけ変える（NULL を入れると未設定に戻る）
+// name は NULL なら変えない。地域は set_* が true のときだけ変える（NULL を入れると未設定に戻る）。
+// reset_weather が true のとき（地域が変わったとき）は、天気の地点を消して、状態を weather_status にする
 func (q *Queries) UpdateHousehold(ctx context.Context, arg UpdateHouseholdParams) (Household, error) {
 	row := q.db.QueryRow(ctx, updateHousehold,
 		arg.Name,
@@ -171,6 +223,8 @@ func (q *Queries) UpdateHousehold(ctx context.Context, arg UpdateHouseholdParams
 		arg.RegionPrefecture,
 		arg.SetCity,
 		arg.RegionCity,
+		arg.ResetWeather,
+		arg.WeatherStatus,
 		arg.ID,
 	)
 	var i Household
@@ -185,6 +239,10 @@ func (q *Queries) UpdateHousehold(ctx context.Context, arg UpdateHouseholdParams
 		&i.Attributes,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WeatherStatus,
+		&i.WeatherLat,
+		&i.WeatherLon,
+		&i.WeatherResolvedAt,
 	)
 	return i, err
 }

@@ -56,16 +56,20 @@ type CareTask struct {
 }
 
 type Household struct {
-	ID               uuid.UUID
-	Name             string
-	RegionPrefecture *string
-	RegionCity       *string
-	TimeZone         string
-	Hemisphere       string
-	Version          int64
-	Attributes       []byte
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                uuid.UUID
+	Name              string
+	RegionPrefecture  *string
+	RegionCity        *string
+	TimeZone          string
+	Hemisphere        string
+	Version           int64
+	Attributes        []byte
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	WeatherStatus     string
+	WeatherLat        *float64
+	WeatherLon        *float64
+	WeatherResolvedAt *time.Time
 }
 
 type Invitation struct {

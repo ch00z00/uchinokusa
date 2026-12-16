@@ -53,7 +53,7 @@ func (s *server) DeleteHousehold(ctx context.Context, req oapi.DeleteHouseholdRe
 }
 
 func toHousehold(h domain.HouseholdWithRole) oapi.Household {
-	return oapi.Household{
+	out := oapi.Household{
 		Id:               h.ID,
 		Name:             h.Name,
 		Role:             oapi.Role(h.Role),
@@ -61,18 +61,14 @@ func toHousehold(h domain.HouseholdWithRole) oapi.Household {
 		RegionCity:       omitEmpty(h.Region.City),
 		TimeZone:         h.TimeZone,
 		Hemisphere:       oapi.Hemisphere(h.Hemisphere),
-		WeatherStatus:    weatherStatus(h.Region),
+		WeatherStatus:    oapi.WeatherStatus(h.WeatherStatus),
 		CreatedAt:        h.CreatedAt.UTC(),
 	}
-}
-
-// weatherStatus は、世帯の天気の状態である。
-// 地域から天気の地点を引く処理（weather-advice のタスク 2.3）ができるまでは、地域がそろっていれば「引き直しを待っている」とする。
-func weatherStatus(r domain.Region) oapi.WeatherStatus {
-	if !r.Complete() {
-		return oapi.WeatherStatusRegionIncomplete
+	// 天気を使っているときだけ、地名を返す。地名は地域からつくり、座標は返さない（weather-advice 設計の判断2）
+	if h.WeatherStatus == domain.WeatherActive {
+		out.Location = &oapi.HouseholdLocation{Label: h.Region.Label()}
 	}
-	return oapi.WeatherStatusPending
+	return out
 }
 
 func omitEmpty(s string) *string {

@@ -86,7 +86,7 @@
     - 世帯の作成・変更（`POST /households`、`PATCH /households/{id}`）は、要求の形もエラーも変わらない。地点が見つからない・提供元に問い合わせられない場合も、成功として返し、状態を `weatherStatus` で示す
     - 状態が変わったら（`pending` から `active` になったときなど）、既存の `household` の変更通知が届く。世帯を取り直す
   - 前回お願いした `errors.ts` への `not_implemented`・`weather_unavailable` の追加は、**不要になった**（コードを消したため）。`TodayList.plantAdvice` は必須のままなので、今日の画面のテストの仮データ（`src/features/today/__tests__/TodayScreen.role.test.tsx`）に `plantAdvice: []` を足す件は残る（2026-12-16 時点で、アプリの型エラーはこの2件だけ）
-  - サーバーの実装ができるまで：`weatherStatus` は、地域がそろっていれば `pending`、そろっていなければ `region_incomplete` を返し、`location` は返さない（1.2・2.3 で本物にする）。今日やること一覧の `weather` は、5.1 までは返らない（`plantAdvice` はいつも `[]`）
+  - サーバーの実装ができるまで：`weatherStatus` は、地域がそろっていれば `pending`、そろっていなければ `region_incomplete` になる。1.2（2026-12-16）で DB に保存した状態を返すようになったが、地点を引く処理（2.3）ができるまでは `active` にならず、`location` も返らない。**ローカルのサーバーを使うときは、`go run ./cmd/uchinokusa migrate` でマイグレーション `00007` をかける**（既存の世帯も、地域がそろっていれば `pending` になる）。今日やること一覧の `weather` は、5.1 までは返らない（`plantAdvice` はいつも `[]`）
   - **地名のデータの帰属（GeoNames）**：規約を確かめた（0040）。座標を引くためだけに使い、地名のデータを表示しないので、表示の義務はないと読める。ただし手間が小さいので、アプリの中で確認できる場所（設定のライセンスやクレジットの一覧など）に「Location data based on GeoNames」を載せてほしい。地域の行の近くには要らない。天気の「Weather data by Open-Meteo.com」のリンクは、これまでどおり天気の表示の近くに置く
   - 天気の助言は、既存の提案（`suggestions`）の形で届く。`providerId` は `weather.v1`、文言のキーは `weather.*`
   - 変更通知に `weather` の種類が増える（今日やること一覧を取り直す）

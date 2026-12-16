@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,12 +18,13 @@ import (
 
 var testHousehold = domain.HouseholdWithRole{
 	Household: domain.Household{
-		ID:         uuid.MustParse("01920000-0000-7000-8000-0000000000a1"),
-		Name:       "自宅",
-		Region:     domain.Region{Prefecture: "東京都"},
-		TimeZone:   "Asia/Tokyo",
-		Hemisphere: domain.HemisphereNorth,
-		CreatedAt:  time.Date(2026, 11, 1, 10, 0, 0, 0, time.FixedZone("JST", 9*60*60)),
+		ID:            uuid.MustParse("01920000-0000-7000-8000-0000000000a1"),
+		Name:          "自宅",
+		Region:        domain.Region{Prefecture: "東京都"},
+		TimeZone:      "Asia/Tokyo",
+		Hemisphere:    domain.HemisphereNorth,
+		WeatherStatus: domain.WeatherRegionIncomplete,
+		CreatedAt:     time.Date(2026, 11, 1, 10, 0, 0, 0, time.FixedZone("JST", 9*60*60)),
 	},
 	Role: domain.RoleOwner,
 }
@@ -124,36 +126,45 @@ func TestCreateHousehold(t *testing.T) {
 	})
 }
 
-// 天気の地点を地域から引く処理（weather-advice のタスク 2.3）ができるまでは、地域がそろっていれば pending、
-// そろっていなければ region_incomplete を返し、location は返さない。
-func TestHouseholdWeatherStatusBeforeLookup(t *testing.T) {
+// 世帯の天気の状態は、保存した状態をそのまま返す。地名は、天気を使っている（active）ときだけ、地域からつくって返す。
+// 座標は返さない（weather-advice 設計の判断2）。
+func TestHouseholdWeatherStatus(t *testing.T) {
 	t.Parallel()
 
+	setagaya := domain.Region{Prefecture: "東京都", City: "世田谷区"}
 	for _, tc := range []struct {
-		name   string
-		region domain.Region
-		want   string
+		name      string
+		status    domain.WeatherStatus
+		point     *domain.GridPoint
+		region    domain.Region
+		wantLabel string // 空なら location がない
 	}{
-		{"都道府県と市区町村がそろっている", domain.Region{Prefecture: "東京都", City: "世田谷区"}, "pending"},
-		{"都道府県だけ", domain.Region{Prefecture: "東京都"}, "region_incomplete"},
-		{"市区町村だけ", domain.Region{City: "世田谷区"}, "region_incomplete"},
-		{"未設定", domain.Region{}, "region_incomplete"},
+		{"天気を使っている", domain.WeatherActive, &domain.GridPoint{Lat: 35.6, Lon: 139.6}, setagaya, "東京都 世田谷区"},
+		{"引き直しを待っている", domain.WeatherPending, nil, setagaya, ""},
+		{"市区町村が見つからない", domain.WeatherPlaceNotFound, nil, domain.Region{Prefecture: "東京都", City: "せたがや"}, ""},
+		{"市区町村が未設定", domain.WeatherRegionIncomplete, nil, domain.Region{Prefecture: "東京都"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			h := testHousehold
-			h.Region = tc.region
+			h.Region, h.WeatherStatus, h.WeatherPoint = tc.region, tc.status, tc.point
 			rec := serve(t, newHouseholdRouter(t, &fakeHouseholdService{list: []domain.HouseholdWithRole{h}}),
 				http.MethodGet, "/v1/households", "Bearer "+validToken, "")
 			got := decode[struct{ Households []householdBody }](t, rec).Households
 			if len(got) != 1 {
 				t.Fatalf("households = %+v", got)
 			}
-			if got[0].WeatherStatus != tc.want {
-				t.Errorf("weatherStatus = %q, want %q", got[0].WeatherStatus, tc.want)
+			if got[0].WeatherStatus != string(tc.status) {
+				t.Errorf("weatherStatus = %q, want %q", got[0].WeatherStatus, tc.status)
 			}
-			if got[0].Location != nil {
+			switch {
+			case tc.wantLabel == "" && got[0].Location != nil:
 				t.Errorf("location = %+v, want omitted", got[0].Location)
+			case tc.wantLabel != "" && (got[0].Location == nil || got[0].Location.Label != tc.wantLabel):
+				t.Errorf("location = %+v, want label %q", got[0].Location, tc.wantLabel)
+			}
+			if strings.Contains(rec.Body.String(), "139.6") {
+				t.Errorf("body contains the coordinates: %s", rec.Body.String())
 			}
 		})
 	}

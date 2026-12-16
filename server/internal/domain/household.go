@@ -15,7 +15,11 @@ type Household struct {
 	Region     Region
 	TimeZone   string
 	Hemisphere Hemisphere
-	CreatedAt  time.Time
+	// WeatherStatus は、地域から天気の地点が決まっているかである（weather-advice 要件1）。
+	WeatherStatus WeatherStatus
+	// WeatherPoint は、天気の地点である。WeatherStatus が WeatherActive のときだけある。
+	WeatherPoint *GridPoint
+	CreatedAt    time.Time
 }
 
 // Region は、世帯のおおよその地域である（要件7-5）。空文字は未設定を表す。
