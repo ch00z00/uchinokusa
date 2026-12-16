@@ -37,6 +37,16 @@ sql:
             go_type:
               type: float64
               pointer: true
+          # NULL にならない numeric（天気の地点の緯度・経度）は float64 にする
+          - db_type: pg_catalog.numeric
+            go_type:
+              type: float64
+          # NULL になりうる smallint（天気予報の天気コード・降水確率・湿度）は *int16 にする
+          - db_type: pg_catalog.int2
+            nullable: true
+            go_type:
+              type: int16
+              pointer: true
           - db_type: pg_catalog.bool
             nullable: true
             go_type:

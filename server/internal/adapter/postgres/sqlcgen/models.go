@@ -221,3 +221,23 @@ type UserDevice struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 }
+
+type WeatherForecast struct {
+	GridLat           float64
+	GridLon           float64
+	ForecastDate      pgtype.Date
+	Provider          string
+	FetchedAt         time.Time
+	WeatherCode       *int16
+	TempMaxC          *float64
+	TempMinC          *float64
+	PrecipitationMm   *float64
+	PrecipProbability *int16
+	HumidityMean      *int16
+	HumidityMin       *int16
+	UvIndexMax        *float64
+	ShortwaveSumMj    *float64
+	SunshineHours     *float64
+	WindMaxMs         *float64
+	GustMaxMs         *float64
+}

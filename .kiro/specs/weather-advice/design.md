@@ -476,8 +476,10 @@ func (r WeatherRules) Validate() error
 type WeatherRepository interface {
     // Points は、位置がある世帯の、重複のない地点の一覧を返す。
     Points(ctx context.Context) ([]domain.GridPoint, error)
-    // Replace は、地点の予報を置き換えて保存し、前の予報を返す（なければゼロ値）。
-    Replace(ctx context.Context, f domain.Forecast) (previous domain.Forecast, err error)
+    // Replace は、地点の予報を置き換えて保存し、前の予報（なければゼロ値）と、保存した予報を返す。
+    // 保存した予報は DB で丸めた後の値で、助言を作り直すかは previous と saved を比べて決める
+    // （丸める前の値と比べると、同じ予報でも毎回「変わった」になるため。タスク 2.1 で決めた）。
+    Replace(ctx context.Context, f domain.Forecast) (previous, saved domain.Forecast, err error)
     // Forecast は、地点の予報を返す。なければ false。
     Forecast(ctx context.Context, p domain.GridPoint) (domain.Forecast, bool, error)
     // HouseholdsAt は、その地点にある世帯の ID を返す。
@@ -599,7 +601,7 @@ CREATE TABLE weather_forecasts (
 );
 ```
 - **numeric(4, 1)** の緯度・経度は、0.1度単位で `-180.0`〜`180.0` を表せる。浮動小数点の誤差で、同じ地点が別のキーにならないように numeric にする。
-- **予報の置き換え**：地点の行を1つのトランザクションで消して入れ直す。前の予報は、消す前に読んで比べる（助言を作り直すかの判定）。
+- **予報の置き換え**：地点の行を1つのトランザクションで、ロックして読み、消して入れ直す。前の予報と、入れ直した行（丸めた後の値）を返し、両者を比べて助言を作り直すかを決める。
 - **世帯の条件**：`weather_forecasts` は世帯に属さない共有のデータなので、`household_id` を持たない（植物マスタと同じ扱い）。世帯から読むときは、必ず世帯の位置の地点で絞る。
 - **天気の状態を列に持つ理由**：「見つからない」と「引き直しを待っている」は地域だけからは決まらないので、状態を保存する。`region_incomplete` も保存し、状態の出どころを1つにする（地域の保存と同じトランザクションで改める）。
 - **提案**：`suggestions` は変えない。天気の助言は `provider_id='weather.v1'`、`valid_from = valid_until = 今日` で保存する。
