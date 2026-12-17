@@ -352,17 +352,26 @@ type WeatherProvider interface {
 - **権限**：自分では確かめない。呼び出し元（世帯の作成・変更、ジョブ）が確かめる。地域を変えられるのは、MVP どおりオーナーだけ（`ActionHouseholdManage`、要件1-11）。
 
 ```go
-type HouseholdPlaceResolver interface {
-    // RegionChanged は、世帯の地域が変わった（作成を含む）ときに、HouseholdService から呼ぶ。
-    // 地域の保存と同じトランザクションで、天気の状態を pending または region_incomplete にし、位置を消す（BeginChange）。
-    // トランザクションの後で、地域がそろっていれば位置を引く（Resolve、タイムアウト3秒）。
-    // 位置が決まったら予報を取り（タイムアウト5秒）、世帯の植物を weather_updated で評価する。
-    // どの失敗も、世帯の保存の失敗にしない（要件1-4・1-10・2-4）。
-    RegionChanged(ctx context.Context, householdID uuid.UUID, region domain.Region) (domain.Household, error)
-    // ResolvePending は、引き直しを待っている世帯の位置を引く（WeatherFetchJob から呼ぶ）。1回に引く世帯の数に上限を設ける。
-    ResolvePending(ctx context.Context, limit int) (resolved, failed int, err error)
+// HouseholdPlaces は、世帯の地域から位置を引く（実装は HouseholdPlaceResolver）。HouseholdService が、世帯の作成・変更のあとで呼ぶ。
+type HouseholdPlaces interface {
+    // Resolve は、天気の状態が pending の世帯の位置を引いて保存し、保存したあとの世帯を返す（タイムアウト3秒）。
+    // 引けなかった・保存しなかったときは、h をそのまま返す。エラーは返さない（要件1-4・1-10）。
+    Resolve(ctx context.Context, h domain.Household) domain.Household
 }
+
+// HouseholdWeatherRepository は、引いた位置の保存先である（実装は adapter/postgres の HouseholdRepository）。
+type HouseholdWeatherRepository interface {
+    // SetWeatherPlace は、天気の状態と位置を保存し、household の変更を知らせる。
+    // 天気の状態が pending で、地域が region（引き当てを始めたときの地域）のままの場合だけ書く。書かなければ ok が false。
+    SetWeatherPlace(ctx context.Context, id uuid.UUID, region domain.Region, status domain.WeatherStatus, point *domain.GridPoint) (h domain.Household, ok bool, err error)
+}
+
+// ResolvePending（引き直しを待っている世帯の位置を、上限つきで引く）は、WeatherFetchJob とあわせてタスク 2.4 で足す。
 ```
+- **2026-12-17 の実装で改めた点**（タスク 2.3）：はじめの案の `RegionChanged(ctx, householdID, region)` は、保存したあとの世帯を受け取る `Resolve(ctx, h)` にした。
+  - 地域の保存と同じトランザクションで状態を `pending` か `region_incomplete` にし、位置を消す処理は、タスク 1.2 で世帯の保存先（`Update`）に入れてある。
+  - `HouseholdService` は、作成・変更のあとで、天気の状態が `pending` の世帯だけを `Resolve` に渡す。前に問い合わせられず `pending` のままの世帯も、オーナーが名前を変えたときなどに引き直される。
+  - 位置が決まった直後の予報の取得と評価は 2.4、助言の撤回は 4.1 で、`Resolve` のあとにつなぐ。
 - **地域が変わったとき**：前の位置があれば消し、世帯の天気の助言の未回答のものを撤回する（`RetractProvider`、要件1-5）。新しい位置が前と同じ地点なら、予報の取得を省く（保存済みの予報で評価する）。
 - **古い結果で上書きしない**：位置を書くときは、引き当てを始めたときの地域といまの地域が同じ場合だけ書く（`UPDATE ... WHERE region_prefecture = $ AND region_city = $`）。
 - **見つからない市区町村**（`place_not_found`）は、地域が変わるまで引き直さない。合わせ方の規則を改めたときは、マイグレーションで `pending` に戻して引き直す。

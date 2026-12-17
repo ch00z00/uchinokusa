@@ -227,13 +227,18 @@ func TestChanges_EveryWrite(t *testing.T) {
 		w := watchChanges(t, f.pool)
 		households := postgres.NewHouseholdRepository(f.pool)
 		assertChanges(t, w, func() []change {
-			h, err := households.CreateWithOwner(t.Context(), f.dave, domain.NewHousehold{Name: "実家"})
+			region := domain.Region{Prefecture: "東京都", City: "世田谷区"}
+			h, err := households.CreateWithOwner(t.Context(), f.dave, domain.NewHousehold{Name: "実家", Region: region})
 			must(t, err)
 			_, err = households.Update(t.Context(), h.ID, domain.HouseholdPatch{Name: ptrTo("祖母の家")})
+			must(t, err)
+			// 地域から引いた位置の保存（weather-advice タスク 2.3）
+			_, _, err = households.SetWeatherPlace(t.Context(), h.ID, region, domain.WeatherActive, &domain.GridPoint{Lat: 35.6, Lon: 139.6})
 			must(t, err)
 			must(t, households.Delete(t.Context(), h.ID))
 			return []change{
 				{h.ID, domain.ChangeHousehold, h.ID, domain.ChangeCreated, uuid.Nil},
+				{h.ID, domain.ChangeHousehold, h.ID, domain.ChangeUpdated, uuid.Nil},
 				{h.ID, domain.ChangeHousehold, h.ID, domain.ChangeUpdated, uuid.Nil},
 				{h.ID, domain.ChangeHousehold, h.ID, domain.ChangeDeleted, uuid.Nil},
 			}

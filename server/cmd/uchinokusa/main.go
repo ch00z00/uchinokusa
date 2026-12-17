@@ -27,9 +27,11 @@ import (
 
 	"github.com/ch00z00/uchinokusa/server/db"
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/apple"
+	"github.com/ch00z00/uchinokusa/server/internal/adapter/fakeweather"
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/firebase"
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/gcp"
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/httpapi"
+	"github.com/ch00z00/uchinokusa/server/internal/adapter/openmeteo"
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/postgres"
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/seedfile"
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/ws"
@@ -166,6 +168,16 @@ func newAppleRevoker(cfg config.Config, logger *slog.Logger) (app.AppleRevoker, 
 }
 
 // serve は、HTTP サーバーを起動し、ctx が終わったらグレースフルに停止する。
+// newWeatherProvider は、設定（WEATHER_PROVIDER）で選んだ天気の提供元を作る（weather-advice）。
+func newWeatherProvider(cfg config.Config, logger *slog.Logger) app.WeatherProvider {
+	if cfg.WeatherProvider == config.WeatherFake {
+		logger.Warn("weather provider is fake (WEATHER_PROVIDER=fake); fixed places and forecasts are used")
+		return fakeweather.New(time.Now)
+	}
+	// 1回の問い合わせを10秒で打ち切る（呼び出し元が、より短いタイムアウトを ctx で渡すこともある）
+	return openmeteo.New(&http.Client{Timeout: 10 * time.Second}, time.Now)
+}
+
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if cfg.InviteBaseURL == nil {
 		return errors.New("INVITE_BASE_URL is required to serve")
@@ -189,6 +201,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	authz := app.NewAuthorizer(postgres.NewMembershipRepository(pool))
 	taskRepo := postgres.NewCareTaskRepository(pool)
 	plantRepo := postgres.NewPlantRepository(pool)
+	householdRepo := postgres.NewHouseholdRepository(pool)
+	weather := newWeatherProvider(cfg, logger)
 	// 助言プロバイダ。新しいプロバイダは、ここに登録する（docs/decisions/0027）
 	advisors, err := advisor.NewRegistry(advisor.Repotting{})
 	if err != nil {
@@ -204,7 +218,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Logger:         logger,
 		Verifier:       verifier,
 		Accounts:       app.NewAccountService(postgres.NewUserRepository(pool), postgres.NewDeviceRepository(pool), verifier, appleRevoker),
-		Households:     app.NewHouseholdService(postgres.NewHouseholdRepository(pool), authz),
+		Households:     app.NewHouseholdService(householdRepo, authz, app.NewHouseholdPlaceResolver(householdRepo, weather, logger)),
 		Members:        app.NewMembershipService(postgres.NewMemberRepository(pool), authz),
 		Invitations:    app.NewInvitationService(postgres.NewInvitationRepository(pool), authz, cfg.InviteBaseURL),
 		Species:        app.NewSpeciesService(postgres.NewSpeciesRepository(pool)),

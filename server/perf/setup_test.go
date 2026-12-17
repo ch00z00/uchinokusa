@@ -73,7 +73,7 @@ func newServer(t *testing.T, configure ...func(*ws.Hub)) *server {
 		Logger:      logger,
 		Verifier:    tokenVerifier{},
 		Accounts:    app.NewAccountService(postgres.NewUserRepository(pool), postgres.NewDeviceRepository(pool), noIdentities{}, nil),
-		Households:  app.NewHouseholdService(postgres.NewHouseholdRepository(pool), authz),
+		Households:  app.NewHouseholdService(postgres.NewHouseholdRepository(pool), authz, nil),
 		Members:     app.NewMembershipService(postgres.NewMemberRepository(pool), authz),
 		Species:     app.NewSpeciesService(postgres.NewSpeciesRepository(pool)),
 		Locations:   app.NewLocationService(postgres.NewLocationRepository(pool), authz),

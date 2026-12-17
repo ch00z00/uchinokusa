@@ -24,10 +24,21 @@ type HouseholdRepository interface {
 type HouseholdService struct {
 	households HouseholdRepository
 	authz      *Authorizer
+	places     HouseholdPlaces // nil なら、地域から位置を引かない（天気の状態は pending のまま）
 }
 
-func NewHouseholdService(households HouseholdRepository, authz *Authorizer) *HouseholdService {
-	return &HouseholdService{households: households, authz: authz}
+// NewHouseholdService は、世帯のサービスを作る。places は、作成・変更のあとで世帯の地域から位置を引く（weather-advice 要件1）。
+func NewHouseholdService(households HouseholdRepository, authz *Authorizer, places HouseholdPlaces) *HouseholdService {
+	return &HouseholdService{households: households, authz: authz, places: places}
+}
+
+// resolvePlace は、保存したあとの世帯の地域から位置を引く。位置を引くのは天気の状態が pending の世帯だけで
+// （地域がそろって変わった、または前に問い合わせられなかった）、失敗しても世帯の保存は成功のままにする（要件1-4・1-10）。
+func (s *HouseholdService) resolvePlace(ctx context.Context, h domain.Household) domain.Household {
+	if s.places == nil {
+		return h
+	}
+	return s.places.Resolve(ctx, h)
 }
 
 // Create は、世帯を作り、作ったユーザーをオーナーにする（要件2-1）。
@@ -40,7 +51,7 @@ func (s *HouseholdService) Create(ctx context.Context, userID uuid.UUID, name st
 	if err != nil {
 		return domain.HouseholdWithRole{}, err
 	}
-	return domain.HouseholdWithRole{Household: h, Role: domain.RoleOwner}, nil
+	return domain.HouseholdWithRole{Household: s.resolvePlace(ctx, h), Role: domain.RoleOwner}, nil
 }
 
 // List は、ユーザーが所属するすべての世帯を返す（要件2-3）。
@@ -63,7 +74,7 @@ func (s *HouseholdService) Update(ctx context.Context, userID, householdID uuid.
 	if err != nil {
 		return domain.HouseholdWithRole{}, err
 	}
-	return domain.HouseholdWithRole{Household: h, Role: m.Role}, nil
+	return domain.HouseholdWithRole{Household: s.resolvePlace(ctx, h), Role: m.Role}, nil
 }
 
 // Delete は、世帯と配下のデータをすべて削除する。オーナーだけができる（要件2-6）。

@@ -190,6 +190,60 @@ func (q *Queries) ListHouseholdsByUser(ctx context.Context, userID uuid.UUID) ([
 	return items, nil
 }
 
+const setHouseholdWeatherPlace = `-- name: SetHouseholdWeatherPlace :one
+UPDATE households
+SET weather_status = $1,
+    weather_lat = $2,
+    weather_lon = $3,
+    weather_resolved_at = now()
+WHERE id = $4
+  AND weather_status = 'pending'
+  AND region_prefecture IS NOT DISTINCT FROM $5
+  AND region_city IS NOT DISTINCT FROM $6
+RETURNING id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at, weather_status, weather_lat, weather_lon, weather_resolved_at
+`
+
+type SetHouseholdWeatherPlaceParams struct {
+	WeatherStatus    string
+	WeatherLat       *float64
+	WeatherLon       *float64
+	ID               uuid.UUID
+	RegionPrefecture *string
+	RegionCity       *string
+}
+
+// 地域から引いた天気の地点と状態を書く（weather-advice タスク 2.3）。
+// 引き当てを待っている（pending）世帯で、地域が引き当てを始めたときのままの場合だけ書く。
+// 引き当ての間に地域がまた変わったら、行は返らない（古い結果で上書きしない）。
+func (q *Queries) SetHouseholdWeatherPlace(ctx context.Context, arg SetHouseholdWeatherPlaceParams) (Household, error) {
+	row := q.db.QueryRow(ctx, setHouseholdWeatherPlace,
+		arg.WeatherStatus,
+		arg.WeatherLat,
+		arg.WeatherLon,
+		arg.ID,
+		arg.RegionPrefecture,
+		arg.RegionCity,
+	)
+	var i Household
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.RegionPrefecture,
+		&i.RegionCity,
+		&i.TimeZone,
+		&i.Hemisphere,
+		&i.Version,
+		&i.Attributes,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.WeatherStatus,
+		&i.WeatherLat,
+		&i.WeatherLon,
+		&i.WeatherResolvedAt,
+	)
+	return i, err
+}
+
 const updateHousehold = `-- name: UpdateHousehold :one
 UPDATE households SET
   name              = COALESCE($1, name),

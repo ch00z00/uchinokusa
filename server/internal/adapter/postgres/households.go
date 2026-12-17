@@ -100,6 +100,43 @@ func (r *HouseholdRepository) Update(ctx context.Context, id uuid.UUID, p domain
 	return out, err
 }
 
+// SetWeatherPlace は、地域から引いた位置（天気の状態と地点）を保存し、世帯の変更を知らせる（weather-advice タスク 2.3）。
+// 天気の状態が pending で、地域が region（引き当てを始めたときの地域）のままの場合だけ書く。
+// 書かなかった（引き当ての間に地域が変わった、すでに引かれていた、世帯がない）ときは ok が false で、変更も知らせない。
+// 状態と地点の組み合わせ（地点は active のときだけ）は、DB の CHECK 制約で守る。
+func (r *HouseholdRepository) SetWeatherPlace(ctx context.Context, id uuid.UUID, region domain.Region, status domain.WeatherStatus, point *domain.GridPoint) (domain.Household, bool, error) {
+	params := sqlcgen.SetHouseholdWeatherPlaceParams{
+		ID:               id,
+		WeatherStatus:    string(status),
+		RegionPrefecture: nullIfEmpty(region.Prefecture),
+		RegionCity:       nullIfEmpty(region.City),
+	}
+	if point != nil {
+		params.WeatherLat, params.WeatherLon = &point.Lat, &point.Lon
+	}
+	var (
+		out     domain.Household
+		written bool
+	)
+	err := withChanges(ctx, r.pool, func(q *sqlcgen.Queries, ch *changes) error {
+		row, err := q.SetHouseholdWeatherPlace(ctx, params)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("set household weather place: %w", err)
+		}
+		out, written = toDomainHousehold(row), true
+		// 天気の状態と地名が変わったことを、メンバーの画面に知らせる（アプリは世帯を取り直す）
+		ch.add(id, domain.ChangeHousehold, id, domain.ChangeUpdated, uuid.Nil)
+		return nil
+	})
+	if err != nil {
+		return domain.Household{}, false, err
+	}
+	return out, written, nil
+}
+
 // Delete は、世帯を削除する。配下のデータは ON DELETE CASCADE で消える。
 // 世帯の行を消すとバージョン番号を進められないので、削除のイベントは、消す前に同じトランザクションで発行する
 // （通知が届くのは、コミットしたあと）。

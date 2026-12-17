@@ -41,3 +41,18 @@ DELETE FROM households WHERE id = $1;
 
 -- name: GetHousehold :one
 SELECT * FROM households WHERE id = $1;
+
+-- name: SetHouseholdWeatherPlace :one
+-- 地域から引いた天気の地点と状態を書く（weather-advice タスク 2.3）。
+-- 引き当てを待っている（pending）世帯で、地域が引き当てを始めたときのままの場合だけ書く。
+-- 引き当ての間に地域がまた変わったら、行は返らない（古い結果で上書きしない）。
+UPDATE households
+SET weather_status = sqlc.arg(weather_status),
+    weather_lat = sqlc.narg(weather_lat),
+    weather_lon = sqlc.narg(weather_lon),
+    weather_resolved_at = now()
+WHERE id = sqlc.arg(id)
+  AND weather_status = 'pending'
+  AND region_prefecture IS NOT DISTINCT FROM sqlc.narg(region_prefecture)
+  AND region_city IS NOT DISTINCT FROM sqlc.narg(region_city)
+RETURNING *;

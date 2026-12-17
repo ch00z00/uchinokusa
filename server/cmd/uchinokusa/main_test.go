@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/postgres/pgtest"
+	"github.com/ch00z00/uchinokusa/server/internal/config"
 )
 
 func envFrom(m map[string]string) func(string) string {
@@ -100,5 +102,22 @@ func TestRun_Migrate(t *testing.T) {
 	}
 	if !exists {
 		t.Error("care_records table does not exist after migrate")
+	}
+}
+
+// 天気の提供元は、設定（WEATHER_PROVIDER）で選ぶ。
+func TestNewWeatherProvider(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		provider config.WeatherProvider
+		wantName string
+	}{
+		{config.WeatherOpenMeteo, "open-meteo"},
+		{config.WeatherFake, "fake"},
+	} {
+		p := newWeatherProvider(config.Config{WeatherProvider: tt.provider}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if p.Name() != tt.wantName {
+			t.Errorf("newWeatherProvider(%q).Name() = %q, want %q", tt.provider, p.Name(), tt.wantName)
+		}
 	}
 }
