@@ -14,7 +14,8 @@ import (
 )
 
 // WeatherRepository は、地点ごとの天気予報（weather_forecasts）と、世帯の地点へのアクセスを提供する
-// （weather-advice のタスク 2.1）。予報は世帯のデータではないので、変更のイベントはここでは出さない。
+// （weather-advice のタスク 2.1）。予報は世帯のデータではないので、保存では変更のイベントを出さない。
+// 今日・明日の予報が変わったかは app.WeatherUpdater が決め、NotifyChanged で地点の世帯に知らせる。
 type WeatherRepository struct {
 	pool *pgxpool.Pool
 	q    *sqlcgen.Queries
@@ -158,4 +159,25 @@ func intPtr(v *int16) *int {
 	}
 	n := int(*v)
 	return &n
+}
+
+// NotifyChanged は、地点にある世帯に、天気の変更（今日・明日の予報が変わった）を知らせ、その世帯の ID を返す。
+// アプリは、今日やること一覧（今日の天気）を取り直す。
+func (r *WeatherRepository) NotifyChanged(ctx context.Context, p domain.GridPoint) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := withChanges(ctx, r.pool, func(q *sqlcgen.Queries, ch *changes) error {
+		var err error
+		ids, err = q.ListHouseholdIDsAtPoint(ctx, sqlcgen.ListHouseholdIDsAtPointParams{Lat: p.Lat, Lon: p.Lon})
+		if err != nil {
+			return fmt.Errorf("list households at point: %w", err)
+		}
+		for _, id := range ids {
+			ch.add(id, domain.ChangeWeather, id, domain.ChangeUpdated, uuid.Nil)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
 }

@@ -235,11 +235,15 @@ func TestChanges_EveryWrite(t *testing.T) {
 			// 地域から引いた位置の保存（weather-advice タスク 2.3）
 			_, _, err = households.SetWeatherPlace(t.Context(), h.ID, region, domain.WeatherActive, &domain.GridPoint{Lat: 35.6, Lon: 139.6})
 			must(t, err)
+			// 地点の予報が変わったことの通知（weather-advice タスク 2.4）
+			_, err = postgres.NewWeatherRepository(f.pool).NotifyChanged(t.Context(), domain.GridPoint{Lat: 35.6, Lon: 139.6})
+			must(t, err)
 			must(t, households.Delete(t.Context(), h.ID))
 			return []change{
 				{h.ID, domain.ChangeHousehold, h.ID, domain.ChangeCreated, uuid.Nil},
 				{h.ID, domain.ChangeHousehold, h.ID, domain.ChangeUpdated, uuid.Nil},
 				{h.ID, domain.ChangeHousehold, h.ID, domain.ChangeUpdated, uuid.Nil},
+				{h.ID, domain.ChangeWeather, h.ID, domain.ChangeUpdated, uuid.Nil},
 				{h.ID, domain.ChangeHousehold, h.ID, domain.ChangeDeleted, uuid.Nil},
 			}
 		})

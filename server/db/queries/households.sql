@@ -56,3 +56,10 @@ WHERE id = sqlc.arg(id)
   AND region_prefecture IS NOT DISTINCT FROM sqlc.narg(region_prefecture)
   AND region_city IS NOT DISTINCT FROM sqlc.narg(region_city)
 RETURNING *;
+
+-- name: ListPendingWeatherHouseholds :many
+-- 位置の引き当てを待っている世帯を、古い順に上限まで返す（天気の取得のジョブが引き直す。weather-advice タスク 2.4）
+SELECT * FROM households
+WHERE weather_status = 'pending'
+ORDER BY created_at, id
+LIMIT sqlc.arg(row_limit)::int;

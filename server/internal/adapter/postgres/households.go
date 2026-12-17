@@ -188,3 +188,16 @@ func emptyIfNull(s *string) string {
 	}
 	return *s
 }
+
+// PendingWeather は、天気の状態が pending（位置の引き当てを待っている）の世帯を、古い順に limit 件まで返す（weather-advice タスク 2.4）。
+func (r *HouseholdRepository) PendingWeather(ctx context.Context, limit int) ([]domain.Household, error) {
+	rows, err := r.q.ListPendingWeatherHouseholds(ctx, int32(limit))
+	if err != nil {
+		return nil, fmt.Errorf("list pending weather households: %w", err)
+	}
+	out := make([]domain.Household, len(rows))
+	for n, row := range rows {
+		out[n] = toDomainHousehold(row)
+	}
+	return out, nil
+}

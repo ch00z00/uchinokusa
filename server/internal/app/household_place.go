@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -16,6 +17,8 @@ type HouseholdWeatherRepository interface {
 	// 天気の状態が pending で、地域が region（引き当てを始めたときの地域）のままの場合だけ書く。
 	// 書かなかった（引き当ての間に地域が変わった、すでに引かれていた）ときは ok が false。
 	SetWeatherPlace(ctx context.Context, id uuid.UUID, region domain.Region, status domain.WeatherStatus, point *domain.GridPoint) (h domain.Household, ok bool, err error)
+	// PendingWeather は、天気の状態が pending の世帯を、古い順に limit 件まで返す。
+	PendingWeather(ctx context.Context, limit int) ([]domain.Household, error)
 }
 
 // HouseholdPlaces は、世帯の地域から位置を引く（実装は HouseholdPlaceResolver）。
@@ -25,29 +28,88 @@ type HouseholdPlaces interface {
 	Resolve(ctx context.Context, h domain.Household) domain.Household
 }
 
+// PlaceSummary は、引き直しを待っている世帯の位置を引いた結果である。
+type PlaceSummary struct {
+	Resolved int // 引いた結果（見つかった・見つからない）を保存した世帯の数
+	Failed   int // 問い合わせられなかった・保存できなかった世帯の数（pending のまま、次の実行で引き直す）
+}
+
 // HouseholdPlaceResolver は、世帯の地域から位置を引き、天気の状態と位置を保存する（weather-advice 要件1）。
 // 権限は自分では確かめない。呼び出し元（世帯の作成・変更、天気の取得のジョブ）が確かめる。
 type HouseholdPlaceResolver struct {
 	households HouseholdWeatherRepository
 	provider   WeatherProvider
+	forecasts  PointForecasts // nil なら、位置が決まった直後の予報の取得をしない
 	logger     *slog.Logger
-	// Timeout は、提供元への問い合わせを打ち切る時間である（初期値3秒）。世帯の保存の応答を待たせすぎないため。
+	// Timeout は、提供元への位置の問い合わせを打ち切る時間である（初期値3秒）。世帯の保存の応答を待たせすぎないため。
 	Timeout time.Duration
+	// FetchTimeout は、位置が決まった直後の予報の取得を打ち切る時間である（初期値5秒）。
+	FetchTimeout time.Duration
 }
 
-func NewHouseholdPlaceResolver(households HouseholdWeatherRepository, provider WeatherProvider, logger *slog.Logger) *HouseholdPlaceResolver {
-	return &HouseholdPlaceResolver{households: households, provider: provider, logger: logger, Timeout: 3 * time.Second}
+func NewHouseholdPlaceResolver(households HouseholdWeatherRepository, provider WeatherProvider, forecasts PointForecasts, logger *slog.Logger) *HouseholdPlaceResolver {
+	return &HouseholdPlaceResolver{
+		households: households, provider: provider, forecasts: forecasts, logger: logger,
+		Timeout: 3 * time.Second, FetchTimeout: 5 * time.Second,
+	}
 }
+
+// placeOutcome は、1つの世帯の位置を引いた結果である。
+type placeOutcome int
+
+const (
+	placeSkipped placeOutcome = iota // pending でないので引かなかった
+	placeSaved                       // 引いた結果を保存した
+	placeFailed                      // 問い合わせられなかった・保存できなかった（pending のまま）
+	placeStale                       // 引き当ての間に地域が変わったので、結果を捨てた
+)
 
 // Resolve は、天気の状態が pending の世帯の位置を引く。
-//   - 見つかった：active にして、0.1度に丸めた位置を保存する
+//   - 見つかった：active にして、0.1度に丸めた位置を保存し、その地点の予報を待ちすぎない時間で取る（要件2-2）
 //   - 見つからない：place_not_found にする（地域が変わるまで引き直さない）
 //   - 問い合わせられない：保存せず pending のままにする（天気の取得のジョブが引き直す。要件1-10）
 //
 // 保存は、引き当てを始めたときの地域がいまも同じ場合だけ行う（引き当ての間に地域がまた変わったら、古い結果で上書きしない）。
 func (r *HouseholdPlaceResolver) Resolve(ctx context.Context, h domain.Household) domain.Household {
-	if h.WeatherStatus != domain.WeatherPending {
+	saved, outcome := r.resolve(ctx, h)
+	if outcome != placeSaved {
 		return h
+	}
+	if r.forecasts != nil && saved.WeatherPoint != nil {
+		fetchCtx, cancel := context.WithTimeout(ctx, r.FetchTimeout)
+		r.forecasts.FetchIfMissing(fetchCtx, *saved.WeatherPoint)
+		cancel()
+	}
+	return saved
+}
+
+// ResolvePending は、天気の状態が pending の世帯（前に問い合わせられなかった世帯）の位置を、古い順に limit 件まで引く。
+// 天気の取得のジョブが、地点の予報をまとめて取る前に呼ぶので、ここでは予報を取らない。
+// 世帯を読めなかった・ctx が終わったときだけ err を返す。
+func (r *HouseholdPlaceResolver) ResolvePending(ctx context.Context, limit int) (PlaceSummary, error) {
+	var sum PlaceSummary
+	households, err := r.households.PendingWeather(ctx, limit)
+	if err != nil {
+		return sum, fmt.Errorf("list pending households: %w", err)
+	}
+	for _, h := range households {
+		if err := ctx.Err(); err != nil {
+			return sum, err
+		}
+		switch _, outcome := r.resolve(ctx, h); outcome {
+		case placeSaved:
+			sum.Resolved++
+		case placeFailed:
+			sum.Failed++
+		}
+	}
+	return sum, nil
+}
+
+// resolve は、1つの世帯の位置を引いて保存する。
+func (r *HouseholdPlaceResolver) resolve(ctx context.Context, h domain.Household) (domain.Household, placeOutcome) {
+	if h.WeatherStatus != domain.WeatherPending {
+		return h, placeSkipped
 	}
 	log := r.logger.With(slog.String("household_id", h.ID.String()))
 
@@ -57,7 +119,7 @@ func (r *HouseholdPlaceResolver) Resolve(ctx context.Context, h domain.Household
 	if err != nil {
 		// 地域の名前は利用者の入力なので、ログには出さない
 		log.WarnContext(ctx, "resolve household place failed; will retry later", slog.String("provider", r.provider.Name()), slog.Any("error", err))
-		return h
+		return h, placeFailed
 	}
 
 	status, at := domain.WeatherPlaceNotFound, (*domain.GridPoint)(nil)
@@ -67,11 +129,11 @@ func (r *HouseholdPlaceResolver) Resolve(ctx context.Context, h domain.Household
 	saved, ok, err := r.households.SetWeatherPlace(ctx, h.ID, h.Region, status, at)
 	if err != nil {
 		log.ErrorContext(ctx, "save household place failed", slog.Any("error", err))
-		return h
+		return h, placeFailed
 	}
 	if !ok {
 		log.InfoContext(ctx, "household region changed while resolving; discarded the result")
-		return h
+		return h, placeStale
 	}
-	return saved
+	return saved, placeSaved
 }

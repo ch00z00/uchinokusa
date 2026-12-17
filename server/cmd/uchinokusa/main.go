@@ -124,7 +124,7 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger) error 
 
 // newJobs は、定期ジョブの実行の仕組みを作る。ジョブの設定（JOB_AUDIENCE・JOB_SERVICE_ACCOUNT）がなければ、
 // エンドポイントを登録しないよう nil を返す（ローカルの開発）。
-func newJobs(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, advisors *advisor.Registry, advice app.AdviceEvaluator) (httpapi.JobRunner, httpapi.JobTokenVerifier, error) {
+func newJobs(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, advisors *advisor.Registry, advice app.AdviceEvaluator, places *app.HouseholdPlaceResolver, forecasts *app.WeatherUpdater) (httpapi.JobRunner, httpapi.JobTokenVerifier, error) {
 	if cfg.JobAudience == "" {
 		logger.Warn("job endpoints are disabled (JOB_AUDIENCE is not set)")
 		return nil, nil, nil
@@ -144,6 +144,8 @@ func newJobs(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger 
 		job.NewReminders(postgres.NewReminderRepository(pool), push, time.Now, logger),   // 5分ごと（docs/decisions/0033）
 		job.NewSeasons(postgres.NewSeasonRepository(pool), time.Now),                     // 1時間ごと（docs/decisions/0034）
 		job.NewDailyAdvice(advisors, postgres.NewPlantRepository(pool), advice),          // 1日1回（docs/decisions/0034）
+		// 1日4回。朝の回は daily-advice より前（weather-advice の設計の WeatherFetchJob）
+		job.NewWeatherFetch(places, postgres.NewWeatherRepository(pool), forecasts, logger),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -167,7 +169,6 @@ func newAppleRevoker(cfg config.Config, logger *slog.Logger) (app.AppleRevoker, 
 		&http.Client{Timeout: 10 * time.Second}, time.Now), nil
 }
 
-// serve は、HTTP サーバーを起動し、ctx が終わったらグレースフルに停止する。
 // newWeatherProvider は、設定（WEATHER_PROVIDER）で選んだ天気の提供元を作る（weather-advice）。
 func newWeatherProvider(cfg config.Config, logger *slog.Logger) app.WeatherProvider {
 	if cfg.WeatherProvider == config.WeatherFake {
@@ -178,6 +179,7 @@ func newWeatherProvider(cfg config.Config, logger *slog.Logger) app.WeatherProvi
 	return openmeteo.New(&http.Client{Timeout: 10 * time.Second}, time.Now)
 }
 
+// serve は、HTTP サーバーを起動し、ctx が終わったらグレースフルに停止する。
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if cfg.InviteBaseURL == nil {
 		return errors.New("INVITE_BASE_URL is required to serve")
@@ -203,6 +205,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	plantRepo := postgres.NewPlantRepository(pool)
 	householdRepo := postgres.NewHouseholdRepository(pool)
 	weather := newWeatherProvider(cfg, logger)
+	// 地点の予報の取得（ジョブと、世帯の位置が決まった直後）と、世帯の地域からの位置の引き当て
+	forecasts := app.NewWeatherUpdater(postgres.NewWeatherRepository(pool), weather, time.Now, logger)
+	places := app.NewHouseholdPlaceResolver(householdRepo, weather, forecasts, logger)
 	// 助言プロバイダ。新しいプロバイダは、ここに登録する（docs/decisions/0027）
 	advisors, err := advisor.NewRegistry(advisor.Repotting{})
 	if err != nil {
@@ -210,7 +215,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	hub := ws.NewHub(authz, logger)
 	suggestions := app.NewSuggestionService(postgres.NewSuggestionRepository(pool), advisors, authz, time.Now, logger)
-	jobs, jobAuth, err := newJobs(ctx, cfg, pool, logger, advisors, suggestions)
+	jobs, jobAuth, err := newJobs(ctx, cfg, pool, logger, advisors, suggestions, places, forecasts)
 	if err != nil {
 		return err
 	}
@@ -218,7 +223,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Logger:         logger,
 		Verifier:       verifier,
 		Accounts:       app.NewAccountService(postgres.NewUserRepository(pool), postgres.NewDeviceRepository(pool), verifier, appleRevoker),
-		Households:     app.NewHouseholdService(householdRepo, authz, app.NewHouseholdPlaceResolver(householdRepo, weather, logger)),
+		Households:     app.NewHouseholdService(householdRepo, authz, places),
 		Members:        app.NewMembershipService(postgres.NewMemberRepository(pool), authz),
 		Invitations:    app.NewInvitationService(postgres.NewInvitationRepository(pool), authz, cfg.InviteBaseURL),
 		Species:        app.NewSpeciesService(postgres.NewSpeciesRepository(pool)),

@@ -190,6 +190,49 @@ func (q *Queries) ListHouseholdsByUser(ctx context.Context, userID uuid.UUID) ([
 	return items, nil
 }
 
+const listPendingWeatherHouseholds = `-- name: ListPendingWeatherHouseholds :many
+SELECT id, name, region_prefecture, region_city, time_zone, hemisphere, version, attributes, created_at, updated_at, weather_status, weather_lat, weather_lon, weather_resolved_at FROM households
+WHERE weather_status = 'pending'
+ORDER BY created_at, id
+LIMIT $1::int
+`
+
+// 位置の引き当てを待っている世帯を、古い順に上限まで返す（天気の取得のジョブが引き直す。weather-advice タスク 2.4）
+func (q *Queries) ListPendingWeatherHouseholds(ctx context.Context, rowLimit int32) ([]Household, error) {
+	rows, err := q.db.Query(ctx, listPendingWeatherHouseholds, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Household{}
+	for rows.Next() {
+		var i Household
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.RegionPrefecture,
+			&i.RegionCity,
+			&i.TimeZone,
+			&i.Hemisphere,
+			&i.Version,
+			&i.Attributes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.WeatherStatus,
+			&i.WeatherLat,
+			&i.WeatherLon,
+			&i.WeatherResolvedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setHouseholdWeatherPlace = `-- name: SetHouseholdWeatherPlace :one
 UPDATE households
 SET weather_status = $1,

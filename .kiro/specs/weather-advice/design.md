@@ -364,18 +364,54 @@ type HouseholdWeatherRepository interface {
     // SetWeatherPlace は、天気の状態と位置を保存し、household の変更を知らせる。
     // 天気の状態が pending で、地域が region（引き当てを始めたときの地域）のままの場合だけ書く。書かなければ ok が false。
     SetWeatherPlace(ctx context.Context, id uuid.UUID, region domain.Region, status domain.WeatherStatus, point *domain.GridPoint) (h domain.Household, ok bool, err error)
+    // PendingWeather は、天気の状態が pending の世帯を、古い順（created_at, id）に limit 件まで返す。
+    PendingWeather(ctx context.Context, limit int) ([]domain.Household, error)
 }
 
-// ResolvePending（引き直しを待っている世帯の位置を、上限つきで引く）は、WeatherFetchJob とあわせてタスク 2.4 で足す。
+// HouseholdPlaceResolver（HouseholdPlaces を満たす）が、天気の取得のジョブのために持つ処理（タスク 2.4）
+// ResolvePending は、pending の世帯の位置を、古い順に limit 件まで引く。ここでは予報を取らない（ジョブがすぐあとにまとめて取る）。
+// 世帯を読めなかった・ctx が終わったときだけ err を返す。
+func (r *HouseholdPlaceResolver) ResolvePending(ctx context.Context, limit int) (PlaceSummary, error)
+
+type PlaceSummary struct {
+    Resolved int // 引いた結果（見つかった・見つからない）を保存した世帯の数
+    Failed   int // 問い合わせられなかった・保存できなかった世帯の数（pending のまま）
+}
 ```
 - **2026-12-17 の実装で改めた点**（タスク 2.3）：はじめの案の `RegionChanged(ctx, householdID, region)` は、保存したあとの世帯を受け取る `Resolve(ctx, h)` にした。
   - 地域の保存と同じトランザクションで状態を `pending` か `region_incomplete` にし、位置を消す処理は、タスク 1.2 で世帯の保存先（`Update`）に入れてある。
   - `HouseholdService` は、作成・変更のあとで、天気の状態が `pending` の世帯だけを `Resolve` に渡す。前に問い合わせられず `pending` のままの世帯も、オーナーが名前を変えたときなどに引き直される。
-  - 位置が決まった直後の予報の取得と評価は 2.4、助言の撤回は 4.1 で、`Resolve` のあとにつなぐ。
-- **地域が変わったとき**：前の位置があれば消し、世帯の天気の助言の未回答のものを撤回する（`RetractProvider`、要件1-5）。新しい位置が前と同じ地点なら、予報の取得を省く（保存済みの予報で評価する）。
+  - 位置が決まった直後の予報の取得は 2.4 でつないだ（下の「位置が決まった直後の予報の取得」）。助言の評価と撤回は 4.1 でつなぐ。
+- **地域が変わったとき**：前の位置があれば消し、世帯の天気の助言の未回答のものを撤回する（`RetractProvider`、要件1-5）。
+- **位置が決まった直後の予報の取得**（要件2-2、タスク 2.4）：`Resolve` で `active` を保存したら、その地点の予報を `PointForecasts.FetchIfMissing` で取る（打ち切りは5秒。失敗してもログに残すだけで、世帯の保存は成功のまま）。その地点に今日の予報がすでに保存されていれば（同じ地点のほかの世帯がある、地域を変えても同じ地点になった）、取りに行かない。
+  - 2026-12-17 の実装で改めた点：はじめの案は「新しい位置が前と同じ地点なら省く」だったが、地域を保存するときに前の位置を消すので、前の位置とは比べられない。代わりに「今日の予報が保存済みなら省く」にした。前と同じ地点の場合も、ほかの世帯と同じ地点の場合も、これで問い合わせが増えない（要件2-5）。
 - **古い結果で上書きしない**：位置を書くときは、引き当てを始めたときの地域といまの地域が同じ場合だけ書く（`UPDATE ... WHERE region_prefecture = $ AND region_city = $`）。
 - **見つからない市区町村**（`place_not_found`）は、地域が変わるまで引き直さない。合わせ方の規則を改めたときは、マイグレーションで `pending` に戻して引き直す。
 - **変更通知**：天気の状態または位置が変わったら、`household` の変更通知を出す（アプリは世帯を取り直す）。
+
+#### WeatherUpdater（`internal/app/weather_update.go`、タスク 2.4）
+- **責務**：地点の予報を提供元から取って保存し、今日・明日の予報が前と変わった地点の世帯に、天気の変更を知らせる。天気の取得のジョブと、位置が決まった直後の取得の両方で使う。
+- **今日**：予報の日付は日本時間なので、今日も日本時間で決める（世帯のタイムゾーンではない）。
+
+```go
+const ForecastDays = 3 // 地点ごとに取って保存する日数（今日から3日分）
+
+type WeatherUpdate struct {
+    Fetched int // 取って保存した地点の数
+    Failed  int // 取れなかった・保存できなかった地点の数（前の予報が残る）
+    Changed int // 今日・明日の予報が前と変わり、世帯に知らせた地点の数
+}
+
+// Update は、地点の予報を1回の呼び出しでまとめて取り（50地点ずつの分け方は提供元のアダプターが持つ）、地点ごとに置き換えて保存する。
+// 保存した（DB で丸めた）予報と前の予報を SameFrom(今日, 2日) で比べ、違えば NotifyChanged で知らせる。
+// 知らせるのに失敗しても、予報は保存できているので失敗に数えない。err は提供元が続けられない（ctx が終わった）ときだけ返す。
+func (u *WeatherUpdater) Update(ctx context.Context, points []domain.GridPoint) (WeatherUpdate, error)
+// FetchIfMissing は、地点に今日の予報が保存されていなければ取る（PointForecasts を満たす）。エラーは返さない。
+func (u *WeatherUpdater) FetchIfMissing(ctx context.Context, p domain.GridPoint)
+// Today は、予報の日付での今日（日本時間）である。
+func (u *WeatherUpdater) Today() civil.Date
+```
+- 4.1 で、`Changed` の地点の世帯の植物を `weather_updated` で評価する処理を、ここに足す（`NotifyChanged` が世帯の ID を返すのはそのため）。
 
 #### SuggestionService の変更（`internal/app/suggestion.go`）
 - **撤回の範囲**：きっかけが `daily` または `weather_updated` のとき、プロバイダの、その植物への、有効期間が今日に始まる未回答の提案のうち、キーが今回返したものにないものを撤回する。きっかけが `task_due_changed` のときは、今までどおりタスクの範囲で撤回する。
@@ -499,6 +535,9 @@ type WeatherRepository interface {
     Forecast(ctx context.Context, p domain.GridPoint) (domain.Forecast, bool, error)
     // HouseholdsAt は、その地点にある世帯の ID を返す。
     HouseholdsAt(ctx context.Context, p domain.GridPoint) ([]uuid.UUID, error)
+    // NotifyChanged は、地点にある世帯に weather の変更通知を出し、その世帯の ID を返す（タスク 2.4）。
+    // 予報の保存（Replace）とは別のトランザクションにする。変わったかの判定（今日がいつか）は app が持つため。
+    NotifyChanged(ctx context.Context, p domain.GridPoint) ([]uuid.UUID, error)
     // Prune は、before より前の日の予報と、どの世帯も使っていない地点の予報を消す。
     Prune(ctx context.Context, before civil.Date) (int64, error)
 }
@@ -509,9 +548,10 @@ type WeatherRepository interface {
 #### WeatherFetchJob（`internal/job/weather.go`、名前は `weather-fetch`）
 - **きっかけ**：Cloud Scheduler から、1日に4回（日本時間の 4:30・10:30・16:30・22:30）。朝の 4:30 は、日次の助言（`daily-advice`）より前にする。
 - **入力**：位置がある世帯の地点の一覧
-- **処理**：引き直しを待っている世帯の位置を引く（`ResolvePending`、1回に100世帯まで）→ 地点を50ずつまとめて取得 → 地点ごとに置き換えて保存 → 今日・明日の予報が前と変わった地点の世帯に `weather` の変更通知を出し、植物を `weather_updated` で評価 → 古い予報を消す
+- **処理**：引き直しを待っている世帯の位置を引く（`ResolvePending`、1回に100世帯まで）→ 地点を50ずつまとめて取得 → 地点ごとに置き換えて保存 → 今日・明日の予報が前と変わった地点の世帯に `weather` の変更通知を出し、植物を `weather_updated` で評価（4.1）→ 今日より前の日の予報と、使われない地点の予報を消す
+- **件数**（タスク 2.4）：処理件数は取って保存した地点の数、失敗の件数は取れなかった地点と位置を引けなかった世帯の数。引いた世帯の数・予報が変わった地点の数・消した行の数は、ジョブのログ（`weather fetched`）に出す。
 - **冪等性**：保存は地点ごとの置き換えで、提案は重複防止のキーで増えない。二重に起動されても、ジョブのロック（既存の `Locker`）で同時に1つだけ動く。
-- **失敗**：地点ごとに失敗を数え、成功した地点は保存する。すべて失敗しても、前の予報が残るので、今日やること一覧と日次の助言は動く（要件9-1）。
+- **失敗**：地点ごとに失敗を数え、成功した地点は保存する。すべて失敗しても、前の予報が残るので、今日やること一覧と日次の助言は動く（要件9-1）。すべての地点で失敗したら、エラーのレベルでログに出す（ジョブ自体は成功として返し、Cloud Scheduler にその場でやり直させない。次の定期実行で取る）。DB を読めない・書けないときは、ジョブのエラーにする。
 - **利用回数の見積もり**：地点の数 × 4回/日。Open-Meteo の無料の枠（1日1万回未満）では、地点が1つずつ数えられるとしても、2,000地点ほどまで収まる。家族で使う段階では十分で、一般公開の前に見直す（判断1）。
 
 #### DailyAdvice（既存、`daily-advice`）

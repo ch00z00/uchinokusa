@@ -72,7 +72,8 @@
 
 ## Phase 2：天気の助言（2026-12-15 に仕様を承認、2026-12-16 に改訂）
 - 仕様：`.kiro/specs/weather-advice/`（requirements.md・design.md・tasks.md）。実装は `/kiro:spec-impl weather-advice <タスク番号>` で1タスクずつ進める
-- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3 が完了（2026-12-17）。次は 2.4（天気の取得のジョブ）。push はタスク 2 がそろってから（2.1 以降は未 push）
+- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3・2.4 が完了（2026-12-17。タスク 2 がそろった）。次は 3.1（園芸の値の出典を調べる。値はユーザーに相談して決める）
+  - 2.4 の作り：`internal/app/weather_update.go`（`WeatherUpdater`。地点の予報を取って保存し、今日・明日が変わった地点の世帯に `weather` を知らせる）、`internal/job/weather.go`（ジョブ `weather-fetch`。pending の世帯の位置を引く → 地点の予報をまとめて取る → 古い予報を消す）、`HouseholdPlaceResolver.ResolvePending`、保存先の `HouseholdRepository.PendingWeather`・`WeatherRepository.NotifyChanged`。位置が決まった直後は、その地点に今日の予報がなければ5秒まで待って取る
   - 2.3 の作り：`internal/app/household_place.go`（`HouseholdPlaceResolver`。世帯の作成・変更のあと、`pending` の世帯の位置を引く）、保存先 `HouseholdRepository.SetWeatherPlace`（pending で地域が変わっていない場合だけ書く）。`main.go` で `WEATHER_PROVIDER` の提供元をつないだ
   - 2.2 の作り：`internal/app/weather.go`（`WeatherProvider`）、`internal/adapter/openmeteo`（予報と地名の検索。固定の応答は `testdata/`）、`internal/adapter/fakeweather`、設定 `WEATHER_PROVIDER`（`internal/config`）。`main.go` へのつなぎ込みは、使い始める 2.3 で行う
 - **担当の分け方**：tasks.md の 1〜5 はバックエンド、6 はアプリ、7（通しの E2E）はアプリ（偽物の天気の提供元はバックエンドが 2.2 で用意する）
@@ -92,7 +93,8 @@
   - サーバーの実装ができるまで：`weatherStatus` は、地域がそろっていれば `pending`、そろっていなければ `region_incomplete` になる。1.2（2026-12-16）で DB に保存した状態を返すようになったが、2.3（2026-12-17）で、世帯の作成・地域の変更のときに地点を引くようになった。地域がそろっていれば、保存の応答で `active`（`location` つき）・`place_not_found`・`pending`（提供元に問い合わせられなかった）のどれかが返る。2.3 より前からある `pending` の世帯は、オーナーが世帯を保存し直すか、天気の取得のジョブ（2.4）で引かれる。**ローカルのサーバーを使うときは、`go run ./cmd/uchinokusa migrate` でマイグレーション `00007` をかける**（既存の世帯も、地域がそろっていれば `pending` になる）。今日やること一覧の `weather` は、5.1 までは返らない（`plantAdvice` はいつも `[]`）
   - **地名のデータの帰属（GeoNames）**：規約を確かめた（0040）。座標を引くためだけに使い、地名のデータを表示しないので、表示の義務はないと読める。ただし手間が小さいので、アプリの中で確認できる場所（設定のライセンスやクレジットの一覧など）に「Location data based on GeoNames」を載せてほしい。地域の行の近くには要らない。天気の「Weather data by Open-Meteo.com」のリンクは、これまでどおり天気の表示の近くに置く
   - 天気の助言は、既存の提案（`suggestions`）の形で届く。`providerId` は `weather.v1`、文言のキーは `weather.*`
-  - 変更通知に `weather` の種類が増える（今日やること一覧を取り直す）
+  - 変更通知に `weather` の種類が増える（今日やること一覧を取り直す）。**2.4（2026-12-17）でサーバーが出すようになった**：天気の取得のジョブ（1日4回）と、世帯の位置が決まった直後の取得で、今日・明日の予報が前と変わったときに、その地点の世帯に `entity: "weather"`・`entityId` は世帯の ID・`op: "updated"` で届く
+  - 位置が決まった直後の通知の順番：まず `household` の変更（天気の状態が `active` になった）が届き、その地点の予報を新しく取ったときは、続けて `weather` が届く。同じ地点の予報がすでにあるとき（近くにほかの世帯がある、地域を変えても同じ地点になった）は `weather` は届かないので、**`household` の変更で `weatherStatus` が `active` に変わったら、今日やること一覧も取り直してほしい**
   - `expo-location` は要らなくなった（アプリは端末の位置を読まない）
   - **今日の天気に平均の湿度を足した**（2026-12-17、アプリ担当からの依頼。`api/openapi.yaml` と `mobile/src/api/schema.d.ts` を更新済み）：`TodayWeather.humidityMean`（任意。その日の平均の相対湿度、%、0〜100 の整数。わからなければ項目がない）。アプリで一時的に広げた型は消してよい。**外の湿度の予報で、室内の湿度ではない**ので、表示の文言は「湿度」だけにせず、外の天気の一部とわかる形にしてほしい（植物の置き場所の湿度と取り違えないように）。要件3-1・設計・タスク 5.1 も直した。サーバーが今日の天気（この項目を含む）を返すのは 5.1 から
   - **E2E 用の偽物の天気の提供元**（2026-12-17、タスク 2.2 で用意）：サーバーを `WEATHER_PROVIDER=fake` で起動すると、外部の API を呼ばずに、そろった地域に東京の位置と、穏やかな晴れの決まった予報を返す。市区町村を「みつからない市」にすると `place_not_found`、「つながらない市」にすると `pending` のままになる。2.3（2026-12-17）でサーバーにつないだので、**`mobile/e2e/run.sh` の環境変数に `WEATHER_PROVIDER=fake` を足してほしい**（アプリ担当のファイルなので、こちらでは触らない）

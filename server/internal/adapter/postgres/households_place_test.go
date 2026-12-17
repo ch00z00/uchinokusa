@@ -123,6 +123,45 @@ func TestHouseholdRepository_SetWeatherPlace(t *testing.T) {
 	})
 }
 
+func TestHouseholdRepository_PendingWeather(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool := pgtest.New(t)
+	repo := postgres.NewHouseholdRepository(pool)
+	alice := createUser(t, pool, "uid-alice")
+
+	create := func(region domain.Region) domain.Household {
+		t.Helper()
+		h, err := repo.CreateWithOwner(ctx, alice, domain.NewHousehold{Name: "自宅", Region: region})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	first, second, third := create(setagaya), create(setagaya), create(setagaya)
+	create(domain.Region{Prefecture: "東京都"}) // region_incomplete
+	active := create(setagaya)
+	if _, _, err := repo.SetWeatherPlace(ctx, active.ID, setagaya, domain.WeatherActive, &domain.GridPoint{Lat: 35.6, Lon: 139.6}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := repo.PendingWeather(ctx, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// pending の世帯だけを、古い順に上限まで返す
+	if len(got) != 2 || got[0].ID != first.ID || got[1].ID != second.ID {
+		t.Fatalf("PendingWeather(2) = %+v, want [%s %s]", got, first.ID, second.ID)
+	}
+	if got[0].Region != setagaya || got[0].WeatherStatus != domain.WeatherPending {
+		t.Errorf("household = %+v", got[0])
+	}
+	all, err := repo.PendingWeather(ctx, 100)
+	if err != nil || len(all) != 3 || all[2].ID != third.ID {
+		t.Errorf("PendingWeather(100) = %+v, %v, want 3 households", all, err)
+	}
+}
+
 // 世帯の作成・地域の変更で、地域から位置を引き、天気の状態を返す（偽物の提供元を使う）。
 func TestHouseholdService_ResolvesPlaceFromRegion(t *testing.T) {
 	t.Parallel()
@@ -130,7 +169,10 @@ func TestHouseholdService_ResolvesPlaceFromRegion(t *testing.T) {
 	pool := pgtest.New(t)
 	repo := postgres.NewHouseholdRepository(pool)
 	authz := app.NewAuthorizer(postgres.NewMembershipRepository(pool))
-	places := app.NewHouseholdPlaceResolver(repo, fakeweather.New(time.Now), discardLogger)
+	weatherRepo := postgres.NewWeatherRepository(pool)
+	provider := fakeweather.New(time.Now)
+	updater := app.NewWeatherUpdater(weatherRepo, provider, time.Now, discardLogger)
+	places := app.NewHouseholdPlaceResolver(repo, provider, updater, discardLogger)
 	svc := app.NewHouseholdService(repo, authz, places)
 	alice := createUser(t, pool, "uid-alice")
 
@@ -140,6 +182,14 @@ func TestHouseholdService_ResolvesPlaceFromRegion(t *testing.T) {
 	}
 	if h.WeatherStatus != domain.WeatherActive || h.WeatherPoint == nil || *h.WeatherPoint != fakeweather.Point {
 		t.Fatalf("created = %+v, want active at %v", h.Household, fakeweather.Point)
+	}
+	// 位置が決まった直後に、次の定期実行を待たずに、その地点の予報を取って保存する（要件2-2）
+	f, ok, err := weatherRepo.Forecast(ctx, fakeweather.Point)
+	if err != nil || !ok || len(f.Days) != app.ForecastDays {
+		t.Fatalf("forecast after create = %+v, %v, %v, want %d days", f, ok, err, app.ForecastDays)
+	}
+	if _, ok := f.Day(updater.Today()); !ok {
+		t.Errorf("forecast after create has no day for today: %+v", f.Days)
 	}
 
 	steps := []struct {
@@ -207,7 +257,7 @@ func TestHouseholdPlaceResolver_DoesNotOverwriteWithStaleResult(t *testing.T) {
 		}
 	}}
 
-	got := app.NewHouseholdPlaceResolver(repo, provider, discardLogger).Resolve(ctx, h)
+	got := app.NewHouseholdPlaceResolver(repo, provider, nil, discardLogger).Resolve(ctx, h)
 	if got.WeatherStatus != domain.WeatherPending || got.WeatherPoint != nil {
 		t.Errorf("Resolve() = %+v, want pending", got)
 	}
