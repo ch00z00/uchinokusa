@@ -17,6 +17,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="household/locations" options={{ title: t('location.list.title') }} />
       <Stack.Screen name="account-delete" options={{ title: t('account.delete.title') }} />
       <Stack.Screen name="help" options={{ title: t('help.title') }} />
+      <Stack.Screen name="credits" options={{ title: t('credits.title') }} />
       {/* HH-01 の世帯名と地域の変更（オーナーだけ。19.4） */}
       <Stack.Screen name="household/edit" options={{ title: t('household.edit.title'), presentation: 'modal' }} />
       {/* INV-01 で作り、同じモーダルのまま INV-02 に切り替える */}

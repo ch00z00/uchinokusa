@@ -26,6 +26,7 @@ import {
 import { useLocations } from '@/features/location/useLocations';
 import { useArchivedPlants, usePlants } from '@/features/plant/usePlants';
 import { confirm, notify } from '@/lib/confirm';
+import { weatherStatusText } from '@/features/weather/weatherStatus';
 import { formatDayWithYear, toDayString } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
@@ -355,10 +356,12 @@ function HouseholdDetail({ household }: { household: Household }) {
           navigates
           onPress={() => router.push({ pathname: '/settings/household/locations', params })}
         />
+        {/* 地域の下に、天気にどう使われているか（weather-advice 6.1。2026-12-16 にユーザーが決定）。メンバー全員に出す */}
         <ListRow
           leading={<InfoIcon ios="map" android="map" />}
           title={t('household.info.region')}
           detail={region || t('plantDetail.unset')}
+          note={weatherStatusText(household.weatherStatus, t)}
         />
         <ListRow
           leading={<InfoIcon ios="calendar" android="calendar_today" />}

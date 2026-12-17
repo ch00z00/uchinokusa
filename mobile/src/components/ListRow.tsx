@@ -12,6 +12,11 @@ export type ListRowProps = {
   detail?: string;
   /** 題名の下の補足 */
   subtitle?: string;
+  /**
+   * 行の下に、幅いっぱいで添える補足（地域の行の天気の状態など）。渡すと、右の値（detail）を題名と同じ1行目に置き、
+   * 補足が右の値に押されて折り返さないようにする
+   */
+  note?: string;
   /** 補足の下に置くもの（注意の行など） */
   footer?: ReactNode;
   /** 項目の左に置くもの（作業の種類のアイコンなど） */
@@ -53,6 +58,7 @@ export function ListRow({
   title,
   detail,
   subtitle,
+  note,
   footer,
   leading,
   accessory,
@@ -128,20 +134,30 @@ export function ListRow({
         leading
       )}
       <View style={[styles.main, { gap: theme.space.xs }]}>
-        <View style={[styles.titleLine, { gap: theme.space.sm }]}>
+        <View testID="list-row-title-line" style={[styles.titleLine, { gap: theme.space.sm }]}>
           <AppText color={destructive ? 'danger' : accent ? 'accent' : 'primary'} style={styles.shrink}>
             {title}
           </AppText>
           {accessory}
+          {note !== undefined && detail !== undefined && (
+            <AppText color="secondary" numberOfLines={1} style={[styles.shrink, styles.pushRight]}>
+              {detail}
+            </AppText>
+          )}
         </View>
         {subtitle && (
           <AppText variant="footnote" color="secondary">
             {subtitle}
           </AppText>
         )}
+        {note !== undefined && (
+          <AppText variant="footnote" color="secondary">
+            {note}
+          </AppText>
+        )}
         {footer}
       </View>
-      {detail !== undefined && (
+      {note === undefined && detail !== undefined && (
         <AppText color="secondary" numberOfLines={1} style={styles.shrink}>
           {detail}
         </AppText>
@@ -159,5 +175,6 @@ const styles = StyleSheet.create({
   main: { flex: 1 },
   titleLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   shrink: { flexShrink: 1 },
+  pushRight: { marginLeft: 'auto' },
   dimmed: { opacity: 0.6 },
 });

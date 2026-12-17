@@ -832,6 +832,21 @@
       "a11yPrecip": "降水確率{{value}}パーセント",
       "a11yHumidity": "湿度{{value}}パーセント",
       "a11ySeparator": "、"
+    },
+    "status": {
+      "active": "この地域の天気にあわせて提案します",
+      "pending": "天気の準備をしています。しばらくすると、天気にあわせた提案が出ます",
+      "place_not_found": "この地域の天気が見つかりません。市区町村の書き方を確かめてください",
+      "region_incomplete": "市区町村を入れると、天気にあわせた提案が出ます"
+    }
+  },
+  "credits": {
+    "title": "データの提供元",
+    "weather": {
+      "description": "天気予報のデータ（CC BY 4.0）"
+    },
+    "location": {
+      "description": "地域から天気の地点を探すための地名のデータ（CC BY 4.0）"
     }
   }
 }

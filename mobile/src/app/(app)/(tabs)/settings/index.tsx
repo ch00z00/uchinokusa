@@ -93,6 +93,13 @@ export default function SettingsScreen() {
           navigates
           onPress={() => router.push('/settings/help')}
         />
+        {/* SET-06 データの提供元（天気と地名の帰属。weather-advice 6.1） */}
+        <ListRow
+          leading={<RowIcon ios="doc.text" android="description" />}
+          title={t('credits.title')}
+          navigates
+          onPress={() => router.push('/settings/credits')}
+        />
         <ListRow
           leading={<RowIcon ios="info.circle" android="info" />}
           title={t('settings.version')}
