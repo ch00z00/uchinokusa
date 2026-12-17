@@ -230,6 +230,7 @@
 - ユーザーの指示：湿度が大事な植物があるので、今日の天気のカードに湿度を出したい
 - 案：`TodayWeather` に `humidityMean`（日の平均の相対湿度、%、整数。わからなければ項目がない）を足す。予報の保存（`humidity_mean`）にはすでにある
 - アプリは、`WeatherCard` の型を一時的に広げて先に受けられるようにしてある（`src/components/WeatherCard.tsx` の TODO）。項目が届いたら拡張を消す
+- **対応済み（2026-12-17、e8f5088。バックエンド）**：`TodayWeather.humidityMean` を足した。アプリの型の拡張は消した
 
 ## デザイン
 - 画面と部品の実装では、必ず `.kiro/steering/design.md` を読んで従う

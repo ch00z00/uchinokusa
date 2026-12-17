@@ -9,8 +9,7 @@ import { useTheme, type Theme } from '@/theme';
 
 import { AppText } from './AppText';
 
-// TODO（weather-advice）：湿度（humidityMean）は、バックエンドが TodayWeather に足したら、この拡張を消す
-export type TodayWeather = components['schemas']['TodayWeather'] & { humidityMean?: number };
+export type TodayWeather = components['schemas']['TodayWeather'];
 
 /** 提供元ごとの帰属のリンク（データを表示する場所の近くに置く。Open-Meteo は CC BY 4.0） */
 const attributions: Record<string, { text: string; url: string }> = {
