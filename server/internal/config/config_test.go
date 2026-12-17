@@ -46,6 +46,10 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.Apple != nil {
 		t.Errorf("Apple = %+v, want nil", cfg.Apple)
 	}
+	// 天気の提供元は、初期値で Open-Meteo を使う
+	if cfg.WeatherProvider != config.WeatherOpenMeteo {
+		t.Errorf("WeatherProvider = %q, want %q", cfg.WeatherProvider, config.WeatherOpenMeteo)
+	}
 }
 
 func TestLoad_AllValues(t *testing.T) {
@@ -65,6 +69,7 @@ func TestLoad_AllValues(t *testing.T) {
 		"APPLE_KEY_ID":                   "KEY123",
 		"APPLE_CLIENT_ID":                "app.uchinokusa",
 		"APPLE_PRIVATE_KEY":              "-----BEGIN PRIVATE KEY-----",
+		"WEATHER_PROVIDER":               "fake",
 	}))
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -81,6 +86,7 @@ func TestLoad_AllValues(t *testing.T) {
 		JobAudience:             "https://api.uchinokusa.app",
 		JobServiceAccount:       "scheduler@uchinokusa.iam.gserviceaccount.com",
 		Apple:                   &config.Apple{TeamID: "TEAM123", KeyID: "KEY123", ClientID: "app.uchinokusa", PrivateKey: "-----BEGIN PRIVATE KEY-----"},
+		WeatherProvider:         config.WeatherFake,
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("Load() = %+v, want %+v", cfg, want)
@@ -146,6 +152,11 @@ func TestLoad_Errors(t *testing.T) {
 			name:    "Apple の設定が一部だけ",
 			env:     map[string]string{"DATABASE_URL": "postgres://x", "APPLE_TEAM_ID": "TEAM123", "APPLE_CLIENT_ID": "app.uchinokusa"},
 			wantMsg: []string{"APPLE_KEY_ID", "APPLE_PRIVATE_KEY"},
+		},
+		{
+			name:    "WEATHER_PROVIDER が知らない名前",
+			env:     map[string]string{"DATABASE_URL": "postgres://x", "WEATHER_PROVIDER": "openmeteo"},
+			wantMsg: []string{"WEATHER_PROVIDER"},
 		},
 		{
 			// 複数の誤りは、1回でまとめて知らせる

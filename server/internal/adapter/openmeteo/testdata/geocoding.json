@@ -1,0 +1,259 @@
+{
+ "世田谷": [
+  {
+   "name": "世田谷",
+   "latitude": 35.64188,
+   "longitude": 139.64716,
+   "feature_code": "PPLX",
+   "admin1": "東京都",
+   "admin2": "世田谷区",
+   "population": 940071
+  },
+  {
+   "name": "世田谷公園",
+   "latitude": 35.64361,
+   "longitude": 139.68176,
+   "feature_code": "PRK",
+   "admin1": "東京都",
+   "admin2": "世田谷区"
+  }
+ ],
+ "京都市": [
+  {
+   "name": "京都市",
+   "latitude": 35.02107,
+   "longitude": 135.75385,
+   "feature_code": "PPLA",
+   "admin1": "京都府",
+   "admin2": "京都市",
+   "population": 1463723
+  }
+ ],
+ "伊達": [
+  {
+   "name": "伊達",
+   "latitude": 37.81667,
+   "longitude": 140.5,
+   "feature_code": "PPLA2",
+   "admin1": "福島県",
+   "admin2": "伊達市",
+   "population": 59625
+  }
+ ],
+ "伊達市": [
+  {
+   "name": "伊達市",
+   "latitude": 42.46806,
+   "longitude": 140.86806,
+   "feature_code": "PPLA2",
+   "admin1": "北海道",
+   "admin2": "伊達市",
+   "population": 34898
+  }
+ ],
+ "大和": [
+  {
+   "name": "大和",
+   "latitude": 35.47276,
+   "longitude": 139.451,
+   "feature_code": "PPLA2",
+   "admin1": "神奈川県",
+   "admin2": "大和市",
+   "population": 242065
+  },
+  {
+   "name": "大和",
+   "latitude": 40.60048,
+   "longitude": 141.25385,
+   "feature_code": "PPL",
+   "admin1": "青森県",
+   "admin2": "十和田市"
+  },
+  {
+   "name": "大和",
+   "latitude": 34.86017,
+   "longitude": 135.57346,
+   "feature_code": "PPL",
+   "admin1": "大阪府",
+   "admin2": "高槻市"
+  },
+  {
+   "name": "大和",
+   "latitude": 35.37907,
+   "longitude": 139.9306,
+   "feature_code": "PPL",
+   "admin1": "千葉県",
+   "admin2": "木更津市"
+  },
+  {
+   "name": "大和",
+   "latitude": 42.03191,
+   "longitude": 143.13568,
+   "feature_code": "PPL",
+   "admin1": "北海道",
+   "admin2": "幌泉郡"
+  },
+  {
+   "name": "大和",
+   "latitude": 43.88292,
+   "longitude": 143.87196,
+   "feature_code": "PPL",
+   "admin1": "北海道",
+   "admin2": "北見市"
+  },
+  {
+   "name": "大和",
+   "latitude": 32.97719,
+   "longitude": 130.46812,
+   "feature_code": "PPLL",
+   "admin1": "熊本県",
+   "admin2": "荒尾市"
+  },
+  {
+   "name": "大和",
+   "latitude": 37.08829,
+   "longitude": 138.25574,
+   "feature_code": "PPLX",
+   "admin1": "新潟県",
+   "admin2": "上越市"
+  },
+  {
+   "name": "大和",
+   "latitude": 34.97392,
+   "longitude": 138.39635,
+   "feature_code": "PPLX",
+   "admin1": "静岡県",
+   "admin2": "静岡市"
+  }
+ ],
+ "府中": [
+  {
+   "name": "府中",
+   "latitude": 35.67452,
+   "longitude": 139.48216,
+   "feature_code": "PPLA2",
+   "admin1": "東京都",
+   "admin2": "府中市",
+   "population": 262790
+  },
+  {
+   "name": "府中",
+   "latitude": 35.01351,
+   "longitude": 139.89104,
+   "feature_code": "PPL",
+   "admin1": "千葉県",
+   "admin2": "南房総市"
+  },
+  {
+   "name": "府中",
+   "latitude": 36.19166,
+   "longitude": 140.27452,
+   "feature_code": "PPLX",
+   "admin1": "茨城県",
+   "admin2": "石岡市"
+  }
+ ],
+ "札幌市": [
+  {
+   "name": "札幌市",
+   "latitude": 43.06667,
+   "longitude": 141.35,
+   "feature_code": "PPLA",
+   "admin1": "北海道",
+   "admin2": "札幌市",
+   "population": 1973832
+  }
+ ],
+ "横浜市": [
+  {
+   "name": "横浜市",
+   "latitude": 35.43333,
+   "longitude": 139.65,
+   "feature_code": "PPLA",
+   "admin1": "神奈川県",
+   "admin2": "横浜市",
+   "population": 3777491
+  },
+  {
+   "name": "横浜市児童遊園地",
+   "latitude": 35.43648,
+   "longitude": 139.57835,
+   "feature_code": "PRK",
+   "admin1": "神奈川県",
+   "admin2": "横浜市"
+  }
+ ],
+ "町田市": [
+  {
+   "name": "町田市",
+   "latitude": 35.54028,
+   "longitude": 139.45084,
+   "feature_code": "PPLA2",
+   "admin1": "東京都",
+   "admin2": "町田市",
+   "population": 431079
+  }
+ ],
+ "軽井沢": [
+  {
+   "name": "軽井沢",
+   "latitude": 36.35,
+   "longitude": 138.63333,
+   "feature_code": "PPL",
+   "admin1": "長野県",
+   "admin2": "北佐久郡",
+   "population": 20023
+  },
+  {
+   "name": "軽井沢",
+   "latitude": 39.41187,
+   "longitude": 141.21677,
+   "feature_code": "PPL",
+   "admin1": "岩手県",
+   "admin2": "花巻市"
+  },
+  {
+   "name": "軽井沢",
+   "latitude": 40.22203,
+   "longitude": 140.65181,
+   "feature_code": "PPL",
+   "admin1": "秋田県",
+   "admin2": "大館市"
+  },
+  {
+   "name": "軽井沢",
+   "latitude": 37.43532,
+   "longitude": 138.94115,
+   "feature_code": "PPL",
+   "admin1": "新潟県",
+   "admin2": "長岡市"
+  },
+  {
+   "name": "軽井沢",
+   "latitude": 35.11784,
+   "longitude": 139.01682,
+   "feature_code": "PPL",
+   "admin1": "静岡県",
+   "admin2": "田方郡"
+  },
+  {
+   "name": "軽井沢前",
+   "latitude": 38.48442,
+   "longitude": 141.17805,
+   "feature_code": "PPL",
+   "admin1": "宮城県",
+   "admin2": "石巻市"
+  }
+ ],
+ "那覇市": [
+  {
+   "name": "那覇市",
+   "latitude": 26.213,
+   "longitude": 127.67851,
+   "feature_code": "PPLA",
+   "admin1": "沖縄県",
+   "admin2": "那覇市",
+   "population": 317625
+  }
+ ]
+}

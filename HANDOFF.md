@@ -72,6 +72,8 @@
 
 ## Phase 2：天気の助言（2026-12-15 に仕様を承認、2026-12-16 に改訂）
 - 仕様：`.kiro/specs/weather-advice/`（requirements.md・design.md・tasks.md）。実装は `/kiro:spec-impl weather-advice <タスク番号>` で1タスクずつ進める
+- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2 が完了（2026-12-17）。次は 2.3（世帯の作成・地域の変更で位置を引く）。push はタスク 2 がそろってから（2.1 以降は未 push）
+  - 2.2 の作り：`internal/app/weather.go`（`WeatherProvider`）、`internal/adapter/openmeteo`（予報と地名の検索。固定の応答は `testdata/`）、`internal/adapter/fakeweather`、設定 `WEATHER_PROVIDER`（`internal/config`）。`main.go` へのつなぎ込みは、使い始める 2.3 で行う
 - **担当の分け方**：tasks.md の 1〜5 はバックエンド、6 はアプリ、7（通しの E2E）はアプリ（偽物の天気の提供元はバックエンドが 2.2 で用意する）
   - tasks.md の 1〜5 のチェックボックスはバックエンドが、6・7 はアプリ担当が付ける
 - **2026-12-16 の改訂**（アプリ担当からの依頼。ユーザーと決定。docs/decisions/0040）：天気の地点は、世帯の地域（都道府県・市区町村）から自動で決める
@@ -91,6 +93,7 @@
   - 天気の助言は、既存の提案（`suggestions`）の形で届く。`providerId` は `weather.v1`、文言のキーは `weather.*`
   - 変更通知に `weather` の種類が増える（今日やること一覧を取り直す）
   - `expo-location` は要らなくなった（アプリは端末の位置を読まない）
+  - **E2E 用の偽物の天気の提供元**（2026-12-17、タスク 2.2 で用意）：サーバーを `WEATHER_PROVIDER=fake` で起動すると、外部の API を呼ばずに、そろった地域に東京の位置と、穏やかな晴れの決まった予報を返す。市区町村を「みつからない市」にすると `place_not_found`、「つながらない市」にすると `pending` のままになる。**サーバーにつなぐのは 2.3 なので、それまでは設定しても効かない**。2.3 の後に、`mobile/e2e/run.sh` の環境変数に `WEATHER_PROVIDER=fake` を足してほしい（アプリ担当のファイルなので、こちらでは触らない）
 - 決めたこと：
   - 天気の提供元は Open-Meteo（docs/decisions/0039）。海外に広げるときは Google の Weather API なども比べて見直す
   - 天気の地点は世帯の地域から決める（0040）。地域を変えられるのは、MVP どおりオーナーだけ

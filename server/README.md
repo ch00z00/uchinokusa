@@ -42,6 +42,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/v1/me
 | `JOB_AUDIENCE` | | — | Cloud Scheduler がジョブ（`POST /internal/jobs/{name}`）を呼ぶときの OIDC トークンの宛先（例：`https://api.example.com`）。Cloud Scheduler のジョブの「対象」にも同じ値を設定する |
 | `JOB_SERVICE_ACCOUNT` | `JOB_AUDIENCE` があれば ○ | — | ジョブを呼んでよいサービスアカウントのメールアドレス。2つとも未設定なら、ジョブのエンドポイントは登録しない |
 | `APPLE_TEAM_ID`・`APPLE_KEY_ID`・`APPLE_CLIENT_ID`・`APPLE_PRIVATE_KEY` | どれかがあれば4つとも ○ | — | Sign in with Apple のトークンの失効（アカウントの削除）に使う。チームの ID・鍵の ID・アプリの Bundle ID・鍵（.p8）の中身。4つとも未設定なら、Apple でサインインしたユーザーはアカウントを削除できない |
+| `WEATHER_PROVIDER` | | `open-meteo` | 天気の提供元。`open-meteo` は Open-Meteo の API を呼ぶ（キーは不要）。`fake` は外部を呼ばずに、決まった位置（東京）と穏やかな晴れの予報を返す（ローカルの開発と E2E テスト）。`fake` では、市区町村が「みつからない市」なら位置が見つからない、「つながらない市」なら問い合わせられない、として扱う |
 
 ## API 定義からのコードの生成
 API 定義は `api/openapi.yaml` が唯一の正である（`docs/decisions/0001`）。定義を変えたら、リポジトリのルートで生成し直す。

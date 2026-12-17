@@ -37,7 +37,18 @@ type Config struct {
 	// Apple は、Sign in with Apple のトークンの失効に使う鍵とアプリの情報である（APPLE_TEAM_ID・APPLE_KEY_ID・APPLE_CLIENT_ID・APPLE_PRIVATE_KEY）。
 	// すべてそろったときだけ設定し、なければ nil（Apple でサインインしたユーザーのアカウントは削除できない）。
 	Apple *Apple
+	// WeatherProvider は、天気の提供元である（WEATHER_PROVIDER：open-meteo / fake、初期値 open-meteo）。
+	// fake は、外部の API を呼ばずに決まった位置と予報を返す（ローカルの開発と E2E テスト）。
+	WeatherProvider WeatherProvider
 }
+
+// WeatherProvider は、天気の提供元の名前である。
+type WeatherProvider string
+
+const (
+	WeatherOpenMeteo WeatherProvider = "open-meteo"
+	WeatherFake      WeatherProvider = "fake"
+)
 
 // Apple は、Sign in with Apple の REST API の設定である。
 type Apple struct {
@@ -59,6 +70,7 @@ func Load(getenv func(string) string) (Config, error) {
 		LogLevel:                slog.LevelInfo,
 		JobAudience:             getenv("JOB_AUDIENCE"),
 		JobServiceAccount:       getenv("JOB_SERVICE_ACCOUNT"),
+		WeatherProvider:         WeatherOpenMeteo,
 	}
 
 	var errs []error
@@ -96,6 +108,14 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("JOB_SERVICE_ACCOUNT is required when JOB_AUDIENCE is set"))
 	case cfg.JobAudience == "" && cfg.JobServiceAccount != "":
 		errs = append(errs, errors.New("JOB_AUDIENCE is required when JOB_SERVICE_ACCOUNT is set"))
+	}
+
+	switch v := WeatherProvider(getenv("WEATHER_PROVIDER")); v {
+	case "":
+	case WeatherOpenMeteo, WeatherFake:
+		cfg.WeatherProvider = v
+	default:
+		errs = append(errs, fmt.Errorf("WEATHER_PROVIDER must be one of open-meteo, fake, got %q", v))
 	}
 
 	apple := map[string]string{
