@@ -1512,6 +1512,9 @@ type TodayWeather struct {
 	// Examples: 2026-10-26T09:30:00Z
 	FetchedAt DateTime `json:"fetchedAt"`
 
+	// HumidityMean その日の平均の相対湿度（%、0〜100 の整数）。地点の外の湿度の予報で、室内の湿度ではない。わからなければ項目がない
+	HumidityMean *int `json:"humidityMean,omitempty"`
+
 	// Label 天気に使っている地点の地名（`Household.location.label` と同じ。例：「東京都 世田谷区」）
 	Label string `json:"label"`
 

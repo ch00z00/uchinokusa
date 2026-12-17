@@ -530,6 +530,7 @@ type TodayWeather = {
   tempMaxC?: number;
   tempMinC?: number;
   precipProbability?: number;
+  humidityMean?: number;  // 平均の相対湿度（%、整数）。外の湿度の予報で、室内の湿度ではない（2026-12-17 に追加）
   fetchedAt: string;      // RFC 3339
   stale: boolean;         // 取得から12時間を過ぎている
   provider: string;       // 例："open-meteo"（アプリが帰属の表示を選ぶ）

@@ -1478,6 +1478,8 @@ export interface components {
             tempMinC?: number;
             /** @description 降水確率の最大（%）。わからなければ項目がない */
             precipProbability?: number;
+            /** @description その日の平均の相対湿度（%、0〜100 の整数）。地点の外の湿度の予報で、室内の湿度ではない。わからなければ項目がない */
+            humidityMean?: number;
             /** @description 予報を取得した日時 */
             fetchedAt: components["schemas"]["DateTime"];
             /** @description 取得から12時間を過ぎた古い予報なら true。アプリは取得した時刻を添えて表示する */

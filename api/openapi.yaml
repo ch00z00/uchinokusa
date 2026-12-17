@@ -2228,6 +2228,11 @@ components:
         precipProbability:
           description: 降水確率の最大（%）。わからなければ項目がない
           type: integer
+        humidityMean:
+          description: その日の平均の相対湿度（%、0〜100 の整数）。地点の外の湿度の予報で、室内の湿度ではない。わからなければ項目がない
+          type: integer
+          minimum: 0
+          maximum: 100
         fetchedAt:
           description: 予報を取得した日時
           $ref: "#/components/schemas/DateTime"
