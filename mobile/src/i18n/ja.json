@@ -821,10 +821,10 @@
     },
     "card": {
       "degrees": "{{value}}°",
-      "tempMax": "最高 {{max}}°",
-      "tempMin": "最低 {{min}}°",
+      "maxLabel": "最高",
+      "minLabel": "最低",
       "precip": "{{value}}%",
-      "humidity": "湿度 {{value}}%",
+      "humidityLabel": "湿度",
       "fetchedAt": "{{time}} 時点",
       "a11yTitle": "今日の天気",
       "a11yMax": "最高{{max}}度",

@@ -86,11 +86,11 @@
 | `color/weather/snow/bg` | 雪・にわか雪の円の地 | `#E3EBF2` | `#2C3640` | — |
 | `color/weather/snow/flake` | 雪の結晶 | `#3F7FB8` | `#9FC9EE` | 3.5 / 7.1 |
 | `color/weather/bolt` | 雷雨の雷 | `#F5C518` | `#F5C518` | 6.5 / 8.8（雨の地に対して） |
-| `color/weather/temp-max` | 最高気温の文字 | `#B9400F` | `#F59A70` | 5.4 / 7.5 |
-| `color/weather/temp-min` | 最低気温の文字 | `#2E6DA4` | `#7DB4E3` | 5.4 / 7.3 |
+| `color/weather/temp-max` | 最高気温の文字（テラコッタ） | `#B84D28` | `#F59A70` | 5.0 / 7.5 |
+| `color/weather/temp-min` | 最低気温の文字（落ち着いた青） | `#426B91` | `#7DB4E3` | 5.5 / 7.3 |
 
 - 天気の名前は文字でも出すので、アイコンは飾りとして扱う（太陽と水色の地は、明るさの比は低いが、色相の差で見分けられる）。
-- シンボル：雪は雪の結晶（`snowflake`。雲つきの雪は、雨・くもりと紛らわしいため）、雷雨は雷だけ（`bolt.fill`。雲つきの雷は、雷が小さく描かれるため）。円は 56pt（`icon/xl` + `space/lg`）、シンボルは `icon/lg`（2026-12-17 にユーザーが指示）。
+- シンボル：雪は雪の結晶（`snowflake`。雲つきの雪は、雨・くもりと紛らわしいため）、雷雨は雷だけ（`bolt.fill`。雲つきの雷は、雷が小さく描かれるため）。円は 72pt（`icon/xl` + `space/lg` × 2）、シンボルは円の半分の 36pt（2026-12-17 にユーザーが指示。天気の名前の文字をなくし、アイコンで天気を伝えるため大きくした。88pt は大きすぎたので小さくした）。
 - 気温の文字の比は `bg/surface` に対して。
 
 ### 1.4 カレンダーの記録の状態
@@ -258,6 +258,7 @@ SF Symbols（Regular）と並べて違和感がないようにする。
 | Snackbar | 取り消しのボタンつきの知らせ（TODAY-02）。Toast と同じ地・文字・位置で、右に「取り消す」（`headline`、`accent/subtle` の文字）。5秒で消える。連続したときは最後の1件だけを出す（17.2a で追加） |
 | CompleteButton | 完了の丸いボタン（TaskCard の右）。36pt の円（押せる領域は周りの余白で 44pt 以上）、`accent` の枠（`borderWidth/thick`）と、中にチェックのシンボル（`icon/md`、`accent`）。押している間は地を `accent/subtle` にする（17.2a で追加） |
 | SelectionCheck | 選択モードの、選んだかの印（TaskCard の右）。24pt の円。選んでいれば地 `accent` に白（`on-accent`）のチェック、選んでいなければ `text/tertiary` の枠（`borderWidth/thick`）。読み上げはカードの選択の状態で伝える（17.2c で追加） |
+| WeatherCard | 背景 `bg/surface`、角丸 `radius/lg`、枠 `border/subtle`、左右の内側 `space/lg`。上下2段。上段：左に天気の円（72pt、地とシンボルは 1.5 の天気の色）、右に最高気温（40pt Bold、`weather/temp-max`）「/」（`text/tertiary`）最低気温（26pt Semibold、`weather/temp-min`）。気温は文字の段より大きい、このカードだけの大きさ、気温の右に縦に並べて右端にそろえ、傘のアイコンと降水確率・「湿度」の見出し（`subheadline`、`text/secondary`）と値（17pt Medium。降水確率は `text/secondary`、湿度の値は `text/primary`）。円と気温の間・気温と降水確率の間は `space/lg`（幅が足りなければ、降水確率と湿度は気温の下に回り込む）。数字は等幅（tabular-nums）。天気の名前の文字は出さない（読み上げには含める）。下段：`border/subtle` の区切り線（上 `space/lg`、下 `space/sm`）の下に、左に地名（`footnote`、`text/secondary`）、右に帰属のリンク（`caption`、`text/tertiary`）（weather-advice 6.2。2026-12-17 にユーザーの仕様で改めた） |
 | QRCodeView | 模様 `qr/foreground`、地 `qr/background`、周りに `space/lg` の余白（読み取りに必要な余白を兼ねる）、角丸 `radius/lg`。大きさは画面の幅に合わせ、最大 240pt（15.2 で追加） |
 | QRScanner | カメラの映像を画面全体に出し、OS のカメラの許可のダイアログを使う。許可がないときは、説明と「カメラを使う」、拒否されたあとは「設定を開く」のボタンを出す（15.2 で追加） |
 

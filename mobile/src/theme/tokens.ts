@@ -47,8 +47,8 @@ const light = {
     rain: { bg: '#3D5F80', cloud: '#D5DBE1', drop: '#9FD3FA' },
     snow: { bg: '#E3EBF2', flake: '#3F7FB8' },
     bolt: '#F5C518',
-    tempMax: '#B9400F',
-    tempMin: '#2E6DA4',
+    tempMax: '#B84D28',
+    tempMin: '#426B91',
   },
   // QR コードは、ダークでもライトと同じ値（明るい地に暗い模様。反転した QR を読めないカメラがある）
   qr: {

@@ -44,11 +44,15 @@ function paletteColors(palette: WeatherPalette | undefined, theme: Theme): { bg:
   }
 }
 
+/** 数字は等幅（Tabular Figures）にして、日によって桁の位置がずれないようにする */
+const tabular = { fontVariant: ['tabular-nums' as const] };
+
 /**
- * 今日の天気のカード（アプリの層。TODAY-01。weather-advice 要件3）。
- * 左に天気ごとの色の大きめの円とアイコン、1行目に天気（title2）・降水確率、2行目に最高（赤み）と最低（青み）の
- * 気温（title3）と湿度。降水確率・湿度・地名は小さい灰色の文字にして、天気と気温を目立たせる。
- * 古い予報には取得の時刻を添え、下の行の左に地名、右に提供元の帰属のリンクを置く。わからない値は、その部分だけ出さない
+ * 今日の天気のカード（アプリの層。TODAY-01。weather-advice 要件3）。上下2段。
+ * 上段：左に天気ごとの色の円（72pt）とアイコン、右に最高気温（40pt Bold、`weather/temp-max`）と最低気温
+ * （26pt Semibold、`weather/temp-min`）、気温の右に降水確率と湿度を縦に並べる（17pt Medium）。天気の名前はアイコンで示すので
+ * 文字では出さない（読み上げには含める）。古い予報には取得の時刻を添える。
+ * 下段：区切り線の下に、左に地名、右に提供元の帰属のリンク。わからない値は、その部分だけ出さない（2026-12-17 にユーザーが指示）
  */
 export function WeatherCard({ weather }: { weather: TodayWeather }) {
   const { t } = useTranslation();
@@ -62,33 +66,37 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
   const humidity = weather.humidityMean === undefined ? undefined : Math.round(weather.humidityMean);
   const fetchedAt = weather.stale ? t('weather.card.fetchedAt', { time: formatTime(weather.fetchedAt) }) : undefined;
   const attribution = attributions[weather.provider];
+  // 読み上げは、見た目の順（気温 → 降水確率・湿度 → 地名）に、天気の名前を先頭に足す
   const a11y = [
     t('weather.card.a11yTitle'),
     conditionText,
-    precip !== undefined ? t('weather.card.a11yPrecip', { value: precip }) : undefined,
     max !== undefined ? t('weather.card.a11yMax', { max }) : undefined,
     min !== undefined ? t('weather.card.a11yMin', { min }) : undefined,
+    precip !== undefined ? t('weather.card.a11yPrecip', { value: precip }) : undefined,
     humidity !== undefined ? t('weather.card.a11yHumidity', { value: humidity }) : undefined,
     weather.label,
     fetchedAt,
   ]
     .filter(Boolean)
     .join(t('weather.card.a11ySeparator'));
-  // 天気をひと目で伝えるため、円は大きめ（IconCircle の lg と同じ 56pt）
-  const circle = theme.size.icon.xl + theme.space.lg;
-  const icon = theme.size.icon.lg;
+  // 天気をアイコンだけで伝えるので、円は大きめ（72pt = icon/xl + space/lg × 2）。シンボルは円の半分（36pt）
+  const circle = theme.size.icon.xl + theme.space.lg * 2;
+  const icon = circle / 2;
+  const metric = { fontWeight: '500' as const, ...tabular };
 
   return (
     <View
       style={{
-        gap: theme.space.xs,
-        padding: theme.space.lg,
+        paddingHorizontal: theme.space.lg,
+        paddingTop: theme.space.lg,
+        paddingBottom: theme.space.md,
         borderRadius: theme.radius.lg,
         backgroundColor: theme.color.bg.surface,
         borderWidth: theme.borderWidth.hairline,
         borderColor: theme.color.border.subtle,
       }}
     >
+      {/* 上段：天気 */}
       <View
         accessible
         accessibilityLabel={a11y}
@@ -115,33 +123,37 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
             style={{ width: icon, height: icon }}
           />
         </View>
-        <View style={{ flex: 1, gap: theme.space.xs }}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: theme.space.md }}>
-            {conditionText && <AppText variant="title2">{conditionText}</AppText>}
-            {precip !== undefined && (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
-                <SymbolView
-                  name={{ ios: 'umbrella.fill', android: 'umbrella' }}
-                  size={theme.size.icon.sm}
-                  tintColor={theme.color.text.secondary}
-                  style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
-                />
-                <AppText variant="subheadline" color="secondary">
-                  {t('weather.card.precip', { value: precip })}
-                </AppText>
+        <View style={{ flex: 1, gap: theme.space.sm }}>
+          {/* 気温の右に、降水確率と湿度を縦に並べて右端にそろえる。幅が足りなければ、気温の下に回り込む */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.lg }}>
+            <Temperature max={max} min={min} />
+            {(precip !== undefined || humidity !== undefined) && (
+              // 右端にそろえる（2026-12-17 にユーザーが指示）
+              <View style={{ gap: theme.space.xs, marginLeft: 'auto' }}>
+                {precip !== undefined && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
+                    <SymbolView
+                      name={{ ios: 'umbrella.fill', android: 'umbrella' }}
+                      size={theme.size.icon.sm}
+                      tintColor={theme.color.text.secondary}
+                      style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
+                    />
+                    <AppText color="secondary" style={metric}>
+                      {t('weather.card.precip', { value: precip })}
+                    </AppText>
+                  </View>
+                )}
+                {humidity !== undefined && (
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
+                    <AppText variant="subheadline" color="secondary">
+                      {t('weather.card.humidityLabel')}
+                    </AppText>
+                    <AppText style={metric}>{t('weather.card.precip', { value: humidity })}</AppText>
+                  </View>
+                )}
               </View>
             )}
           </View>
-          {(max !== undefined || min !== undefined || humidity !== undefined) && (
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.lg }}>
-              <Temperature max={max} min={min} />
-              {humidity !== undefined && (
-                <AppText variant="subheadline" color="secondary">
-                  {t('weather.card.humidity', { value: humidity })}
-                </AppText>
-              )}
-            </View>
-          )}
           {fetchedAt && (
             <AppText variant="footnote" color="secondary">
               {fetchedAt}
@@ -149,15 +161,17 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
           )}
         </View>
       </View>
-      {/* 下の行：左に地名、右に帰属のリンク。地名は上の読み上げの文に含めたので、ここでは読み上げない */}
+      {/* 区切り線と下段：地名と帰属（メタ情報）。地名は上の読み上げの文に含めたので、ここでは読み上げない */}
       <View
         style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: theme.space.sm,
-          marginTop: theme.space.sm,
+          height: theme.borderWidth.hairline,
+          backgroundColor: theme.color.border.subtle,
+          marginTop: theme.space.lg,
+          marginBottom: theme.space.sm,
         }}
+      />
+      <View
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.space.sm }}
       >
         <View
           accessibilityElementsHidden
@@ -191,37 +205,49 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
   );
 }
 
-/** 最高気温（`weather/temp-max`）と最低気温（`weather/temp-min`）。片方しかなければ「最高」「最低」を添える */
+/**
+ * 最高気温（40pt Bold、`weather/temp-max`）と最低気温（26pt Semibold、`weather/temp-min`）を「/」でつなぐ。
+ * 文字の段（text/*）より大きい、このカードだけの大きさ（foundations.md の 5章の WeatherCard）。
+ * 片方しかなければ「最高」「最低」を添える
+ */
 function Temperature({ max, min }: { max?: number; min?: number }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const maxStyle = { color: theme.color.weather.tempMax };
-  const minStyle = { color: theme.color.weather.tempMin };
+  const maxStyle = { color: theme.color.weather.tempMax, fontSize: 40, lineHeight: 46, ...tabular };
+  const minStyle = {
+    color: theme.color.weather.tempMin,
+    fontSize: 26,
+    lineHeight: 31,
+    fontWeight: '600' as const,
+    ...tabular,
+  };
   if (max !== undefined && min !== undefined) {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.xs }}>
-        <AppText variant="title3" style={maxStyle}>
+        <AppText variant="largeTitle" style={maxStyle}>
           {t('weather.card.degrees', { value: max })}
         </AppText>
-        <AppText color="tertiary">/</AppText>
-        <AppText variant="title3" style={minStyle}>
+        <AppText variant="title2" color="tertiary" style={{ fontSize: 26, lineHeight: 31, fontWeight: '400' }}>
+          /
+        </AppText>
+        <AppText variant="title2" style={minStyle}>
           {t('weather.card.degrees', { value: min })}
         </AppText>
       </View>
     );
   }
-  if (max !== undefined) {
+  // 片方しかないときは、「最高」「最低」を小さい見出しにして、数字だけを大きく出す
+  if (max !== undefined || min !== undefined) {
+    const onlyMax = max !== undefined;
     return (
-      <AppText variant="title3" style={maxStyle}>
-        {t('weather.card.tempMax', { max })}
-      </AppText>
-    );
-  }
-  if (min !== undefined) {
-    return (
-      <AppText variant="title3" style={minStyle}>
-        {t('weather.card.tempMin', { min })}
-      </AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: theme.space.sm }}>
+        <AppText variant="subheadline" color="secondary">
+          {t(onlyMax ? 'weather.card.maxLabel' : 'weather.card.minLabel')}
+        </AppText>
+        <AppText variant={onlyMax ? 'largeTitle' : 'title2'} style={onlyMax ? maxStyle : minStyle}>
+          {t('weather.card.degrees', { value: onlyMax ? max : min })}
+        </AppText>
+      </View>
     );
   }
   return null;

@@ -143,7 +143,7 @@ describe('今日やること（TODAY-01）の、今日の天気（weather-advice
       },
     };
     await render(<TodayScreen />);
-    expect(screen.getByText('雨')).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^今日の天気、雨、/)).toBeOnTheScreen();
     expect(screen.getByText('東京都 世田谷区', { includeHiddenElements: true })).toBeOnTheScreen();
     expect(screen.getByText('モンステラ')).toBeOnTheScreen();
   });
@@ -167,7 +167,7 @@ describe('今日やること（TODAY-01）の、今日の天気（weather-advice
       },
     };
     await render(<TodayScreen />);
-    expect(screen.getByText('快晴')).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^今日の天気、快晴/)).toBeOnTheScreen();
     expect(screen.getByText('今日のお手入れはありません')).toBeOnTheScreen();
   });
 });
