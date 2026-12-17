@@ -224,6 +224,12 @@
   - アプリが地域の行に状態（使っている・見つからない・市区町村が未設定）を出せる項目を `Household` に足す（例：`weatherStatus`）
   - 地名のデータ（GeoNames）の帰属を出す必要があるか、規約を確かめる
 - 依頼の全文は、ユーザーがバックエンド担当に渡した
+- **対応済み（2026-12-16、8fe692f。バックエンド）**：仕様と API を改めた。`Household.weatherStatus`（`active` / `pending` / `place_not_found` / `region_incomplete`）と `location.label`。GeoNames の帰属は、設定のクレジットなどに載せる（地域の行の近くには要らない）。`expo-location` は要らない
+
+### 6. 今日の天気（`TodayWeather`）に、湿度がほしい（2026-12-16）
+- ユーザーの指示：湿度が大事な植物があるので、今日の天気のカードに湿度を出したい
+- 案：`TodayWeather` に `humidityMean`（日の平均の相対湿度、%、整数。わからなければ項目がない）を足す。予報の保存（`humidity_mean`）にはすでにある
+- アプリは、`WeatherCard` の型を一時的に広げて先に受けられるようにしてある（`src/components/WeatherCard.tsx` の TODO）。項目が届いたら拡張を消す
 
 ## デザイン
 - 画面と部品の実装では、必ず `.kiro/steering/design.md` を読んで従う

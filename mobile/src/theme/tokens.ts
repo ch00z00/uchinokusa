@@ -38,6 +38,18 @@ const light = {
     avoid: '#646E78',
     conditional: '#4F5F8A',
   },
+  // 天気（foundations.md の 1.5）。アイコンの円の地とシンボルの部分ごとの色、気温の文字の色
+  weather: {
+    clear: { bg: '#D6EBFA' },
+    sun: '#E09400',
+    cloudy: { bg: '#E4E8EC' },
+    cloud: '#7D8893',
+    rain: { bg: '#3D5F80', cloud: '#D5DBE1', drop: '#9FD3FA' },
+    snow: { bg: '#E3EBF2', flake: '#3F7FB8' },
+    bolt: '#F5C518',
+    tempMax: '#B9400F',
+    tempMin: '#2E6DA4',
+  },
   // QR コードは、ダークでもライトと同じ値（明るい地に暗い模様。反転した QR を読めないカメラがある）
   qr: {
     foreground: '#2B2420',
@@ -81,6 +93,17 @@ const dark: typeof light = {
   suggestion: {
     avoid: '#A3ADB7',
     conditional: '#97A6D0',
+  },
+  weather: {
+    clear: { bg: '#1E3A52' },
+    sun: '#F5C542',
+    cloudy: { bg: '#2E3338' },
+    cloud: '#B5BDC6',
+    rain: { bg: '#24384D', cloud: '#D5DBE1', drop: '#9FD3FA' },
+    snow: { bg: '#2C3640', flake: '#9FC9EE' },
+    bolt: '#F5C518',
+    tempMax: '#F59A70',
+    tempMin: '#7DB4E3',
   },
   qr: light.qr,
 };

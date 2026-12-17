@@ -71,8 +71,12 @@ const item = (id: string, plantName: string): TodayItem =>
     suggestions: [],
   }) as TodayItem;
 
-const withTasks: TodayList = { date: '2026-12-08', items: [item('T1', 'モンステラ'), item('T2', 'ポトス')] };
-const empty: TodayList = { date: '2026-12-08', items: [] };
+const withTasks: TodayList = {
+  date: '2026-12-08',
+  items: [item('T1', 'モンステラ'), item('T2', 'ポトス')],
+  plantAdvice: [],
+};
+const empty: TodayList = { date: '2026-12-08', items: [], plantAdvice: [] };
 
 beforeEach(() => {
   mockRole = 'editor';
@@ -119,5 +123,51 @@ describe('今日やること（TODAY-01）の、ロールによる操作の出�
     await render(<TodayScreen />);
     expect(screen.queryByText('植物を登録')).toBeNull();
     expect(screen.getByText('世帯に植物が登録されると、その日にやることがここに並びます')).toBeOnTheScreen();
+  });
+});
+
+describe('今日やること（TODAY-01）の、今日の天気（weather-advice 要件3）', () => {
+  it('天気があれば、日付の下に天気のカードを出す', async () => {
+    mockToday = {
+      ...withTasks,
+      weather: {
+        label: '東京都 世田谷区',
+        date: '2026-12-08',
+        weatherCode: 61,
+        tempMaxC: 10,
+        tempMinC: 4,
+        precipProbability: 80,
+        fetchedAt: '2026-12-08T00:00:00Z',
+        stale: false,
+        provider: 'open-meteo',
+      },
+    };
+    await render(<TodayScreen />);
+    expect(screen.getByText('雨')).toBeOnTheScreen();
+    expect(screen.getByText('東京都 世田谷区', { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByText('モンステラ')).toBeOnTheScreen();
+  });
+
+  it('天気がなければ、カードを出さずに一覧だけを出す', async () => {
+    await render(<TodayScreen />);
+    expect(screen.queryByLabelText(/^今日の天気/)).toBeNull();
+    expect(screen.getByText('モンステラ')).toBeOnTheScreen();
+  });
+
+  it('今日やることがなくても、天気は出す', async () => {
+    mockToday = {
+      ...empty,
+      weather: {
+        label: '東京都 世田谷区',
+        date: '2026-12-08',
+        weatherCode: 0,
+        fetchedAt: '2026-12-08T00:00:00Z',
+        stale: false,
+        provider: 'open-meteo',
+      },
+    };
+    await render(<TodayScreen />);
+    expect(screen.getByText('快晴')).toBeOnTheScreen();
+    expect(screen.getByText('今日のお手入れはありません')).toBeOnTheScreen();
   });
 });

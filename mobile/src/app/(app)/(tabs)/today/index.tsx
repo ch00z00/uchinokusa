@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { HeaderTextButton } from '@/components/HeaderTextButton';
 import { SelectionCheck } from '@/components/SelectionCheck';
 import { TaskCard } from '@/components/TaskCard';
+import { WeatherCard } from '@/components/WeatherCard';
 import { can } from '@/features/household/permissions';
 import { householdSwitcherOptions } from '@/features/household/HouseholdSwitcher';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
@@ -182,10 +183,14 @@ function TodaySections({
           ) : null
         }
         ListHeaderComponent={
-          // 「今日」の下に、その日の日付（19.4。2026-11-28 にユーザーが決定）。長押しの説明は、ヘッダーの「ⓘ」から開く
-          <AppText variant="headline" color="secondary">
-            {formatDay(list.date)}
-          </AppText>
+          // 「今日」の下に、その日の日付（19.4。2026-11-28 にユーザーが決定）。長押しの説明は、ヘッダーの「ⓘ」から開く。
+          // 日付の下に、今日の天気（weather-advice 要件3。天気がなければ出さない。2026-12-16 にユーザーが決定）
+          <View style={{ gap: theme.space.md }}>
+            <AppText variant="headline" color="secondary">
+              {formatDay(list.date)}
+            </AppText>
+            {list.weather && <WeatherCard weather={list.weather} />}
+          </View>
         }
         renderItem={({ item }) =>
           selecting ? (

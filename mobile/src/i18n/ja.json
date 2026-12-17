@@ -803,5 +803,35 @@
         "a": "入れます。実家と自宅など、世帯ごとに植物を分けて管理できます。今日・植物の画面の左上の世帯名を押すと、表示する世帯を切り替えられます"
       }
     }
+  },
+  "weather": {
+    "condition": {
+      "clear": "快晴",
+      "mainlyClear": "晴れ",
+      "partlyCloudy": "晴れ時々くもり",
+      "cloudy": "くもり",
+      "fog": "霧",
+      "drizzle": "霧雨",
+      "rain": "雨",
+      "heavyRain": "強い雨",
+      "snow": "雪",
+      "showers": "にわか雨",
+      "snowShowers": "にわか雪",
+      "thunder": "雷雨"
+    },
+    "card": {
+      "degrees": "{{value}}°",
+      "tempMax": "最高 {{max}}°",
+      "tempMin": "最低 {{min}}°",
+      "precip": "{{value}}%",
+      "humidity": "湿度 {{value}}%",
+      "fetchedAt": "{{time}} 時点",
+      "a11yTitle": "今日の天気",
+      "a11yMax": "最高{{max}}度",
+      "a11yMin": "最低{{min}}度",
+      "a11yPrecip": "降水確率{{value}}パーセント",
+      "a11yHumidity": "湿度{{value}}パーセント",
+      "a11ySeparator": "、"
+    }
   }
 }
