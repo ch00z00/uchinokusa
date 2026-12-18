@@ -323,6 +323,97 @@ func (q *Queries) RespondSuggestion(ctx context.Context, arg RespondSuggestionPa
 	return i, err
 }
 
+const retractPlantSuggestions = `-- name: RetractPlantSuggestions :many
+WITH retracted AS (
+  UPDATE suggestions SET status = 'expired'
+  WHERE household_id = $1 AND provider_id = $2 AND plant_id = $3
+    AND status = 'pending' AND valid_from = $4 AND dedupe_key <> ALL($5::text[])
+  RETURNING id, plant_id, created_at
+)
+SELECT id, plant_id FROM retracted ORDER BY created_at, id
+`
+
+type RetractPlantSuggestionsParams struct {
+	HouseholdID uuid.UUID
+	ProviderID  string
+	PlantID     uuid.NullUUID
+	ValidFrom   pgtype.Date
+	KeepKeys    []string
+}
+
+type RetractPlantSuggestionsRow struct {
+	ID      uuid.UUID
+	PlantID uuid.NullUUID
+}
+
+// プロバイダの、植物への未回答の提案のうち、有効期間が valid_from に始まり、今回返さなかったもの（キーが keep_keys にないもの）を撤回する。
+// 日次・天気の更新の評価で使う（weather-advice の判断3）。知らせる順を決めるため、作った順に返す
+func (q *Queries) RetractPlantSuggestions(ctx context.Context, arg RetractPlantSuggestionsParams) ([]RetractPlantSuggestionsRow, error) {
+	rows, err := q.db.Query(ctx, retractPlantSuggestions,
+		arg.HouseholdID,
+		arg.ProviderID,
+		arg.PlantID,
+		arg.ValidFrom,
+		arg.KeepKeys,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RetractPlantSuggestionsRow{}
+	for rows.Next() {
+		var i RetractPlantSuggestionsRow
+		if err := rows.Scan(&i.ID, &i.PlantID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const retractProviderSuggestions = `-- name: RetractProviderSuggestions :many
+WITH retracted AS (
+  UPDATE suggestions SET status = 'expired'
+  WHERE household_id = $1 AND provider_id = $2 AND status = 'pending'
+  RETURNING id, plant_id, created_at
+)
+SELECT id, plant_id FROM retracted ORDER BY created_at, id
+`
+
+type RetractProviderSuggestionsParams struct {
+	HouseholdID uuid.UUID
+	ProviderID  string
+}
+
+type RetractProviderSuggestionsRow struct {
+	ID      uuid.UUID
+	PlantID uuid.NullUUID
+}
+
+// 世帯の、プロバイダの未回答の提案をすべて撤回する。世帯の地点がなくなった・変わったときに使う（weather-advice 要件1-5）
+func (q *Queries) RetractProviderSuggestions(ctx context.Context, arg RetractProviderSuggestionsParams) ([]RetractProviderSuggestionsRow, error) {
+	rows, err := q.db.Query(ctx, retractProviderSuggestions, arg.HouseholdID, arg.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RetractProviderSuggestionsRow{}
+	for rows.Next() {
+		var i RetractProviderSuggestionsRow
+		if err := rows.Scan(&i.ID, &i.PlantID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const retractSuggestions = `-- name: RetractSuggestions :many
 UPDATE suggestions SET status = 'expired'
 WHERE household_id = $1 AND provider_id = $2 AND task_id = $3

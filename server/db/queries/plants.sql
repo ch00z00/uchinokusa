@@ -69,3 +69,7 @@ DELETE FROM plants WHERE id = $1 AND household_id = $2;
 -- name: ListActivePlantIDs :many
 -- すべての世帯の、アーカイブしていない植物（日次の助言の対象。ID の順）
 SELECT id FROM plants WHERE archived_at IS NULL ORDER BY id;
+
+-- name: ListHouseholdActivePlantIDs :many
+-- 世帯の、アーカイブしていない植物（天気の助言の対象。作った順）
+SELECT id FROM plants WHERE household_id = $1 AND archived_at IS NULL ORDER BY created_at, id;

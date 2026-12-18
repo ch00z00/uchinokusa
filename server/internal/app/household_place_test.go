@@ -5,11 +5,13 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/ch00z00/uchinokusa/server/internal/advisor"
 	"github.com/ch00z00/uchinokusa/server/internal/app"
 	"github.com/ch00z00/uchinokusa/server/internal/domain"
 )
@@ -87,6 +89,25 @@ func (f *fakeWeatherPlaces) SetWeatherPlace(_ context.Context, id uuid.UUID, reg
 
 var discardLogger = slog.New(slog.NewTextHandler(io.Discard, nil))
 
+// fakeWeatherAdvice は、app.WeatherAdvice の偽物である。呼ばれた順に記録する。
+type fakeWeatherAdvice struct {
+	calls []string // "retract:{世帯}"・"evaluate:{世帯}:{きっかけ}"
+	// forecasts を渡すと、評価したときに、それまでに予報を取りに行った回数を記録する（取ってから評価するかを確かめる）
+	forecasts     *fakePointForecasts
+	fetchedBefore []int
+}
+
+func (f *fakeWeatherAdvice) EvaluateHousehold(_ context.Context, householdID uuid.UUID, trigger advisor.Trigger) {
+	f.calls = append(f.calls, "evaluate:"+householdID.String()+":"+string(trigger))
+	if f.forecasts != nil {
+		f.fetchedBefore = append(f.fetchedBefore, len(f.forecasts.fetched))
+	}
+}
+
+func (f *fakeWeatherAdvice) RetractWeatherAdvice(_ context.Context, householdID uuid.UUID) {
+	f.calls = append(f.calls, "retract:"+householdID.String())
+}
+
 func pendingHousehold() domain.Household {
 	return domain.Household{
 		ID: uuid.Must(uuid.NewV7()), Name: "自宅",
@@ -149,7 +170,7 @@ func TestHouseholdPlaceResolver_Resolve(t *testing.T) {
 			t.Parallel()
 			h := pendingHousehold()
 			forecasts := &fakePointForecasts{}
-			r := app.NewHouseholdPlaceResolver(tt.repo, tt.provider, forecasts, discardLogger)
+			r := app.NewHouseholdPlaceResolver(tt.repo, tt.provider, forecasts, nil, discardLogger)
 			got := r.Resolve(t.Context(), h)
 
 			if len(tt.provider.resolved) != 1 || tt.provider.resolved[0] != h.Region {
@@ -191,7 +212,7 @@ func TestHouseholdPlaceResolver_SkipsUnlessPending(t *testing.T) {
 		p, repo := &fakeProvider{found: true}, &fakeWeatherPlaces{}
 		h := pendingHousehold()
 		h.WeatherStatus = status
-		got := app.NewHouseholdPlaceResolver(repo, p, nil, discardLogger).Resolve(t.Context(), h)
+		got := app.NewHouseholdPlaceResolver(repo, p, nil, nil, discardLogger).Resolve(t.Context(), h)
 		if len(p.resolved) != 0 || len(repo.calls) != 0 || got.WeatherStatus != status {
 			t.Errorf("%s: resolved = %v, calls = %v, got %q", status, p.resolved, repo.calls, got.WeatherStatus)
 		}
@@ -202,7 +223,7 @@ func TestHouseholdPlaceResolver_SkipsUnlessPending(t *testing.T) {
 func TestHouseholdPlaceResolver_Timeout(t *testing.T) {
 	t.Parallel()
 	p, repo := &fakeProvider{block: true}, &fakeWeatherPlaces{}
-	r := app.NewHouseholdPlaceResolver(repo, p, nil, discardLogger)
+	r := app.NewHouseholdPlaceResolver(repo, p, nil, nil, discardLogger)
 	r.Timeout = 50 * time.Millisecond
 
 	start := time.Now()
@@ -217,7 +238,7 @@ func TestHouseholdPlaceResolver_Timeout(t *testing.T) {
 
 func TestNewHouseholdPlaceResolver_DefaultTimeout(t *testing.T) {
 	t.Parallel()
-	r := app.NewHouseholdPlaceResolver(&fakeWeatherPlaces{}, &fakeProvider{}, nil, discardLogger)
+	r := app.NewHouseholdPlaceResolver(&fakeWeatherPlaces{}, &fakeProvider{}, nil, nil, discardLogger)
 	if r.Timeout != 3*time.Second || r.FetchTimeout != 5*time.Second {
 		t.Errorf("Timeout = %v, FetchTimeout = %v, want 3s and 5s", r.Timeout, r.FetchTimeout)
 	}
@@ -227,7 +248,7 @@ func TestNewHouseholdPlaceResolver_DefaultTimeout(t *testing.T) {
 func TestHouseholdPlaceResolver_WithoutForecasts(t *testing.T) {
 	t.Parallel()
 	setagaya := domain.GridPoint{Lat: 35.6, Lon: 139.6}
-	got := app.NewHouseholdPlaceResolver(&fakeWeatherPlaces{}, &fakeProvider{point: setagaya, found: true}, nil, discardLogger).
+	got := app.NewHouseholdPlaceResolver(&fakeWeatherPlaces{}, &fakeProvider{point: setagaya, found: true}, nil, nil, discardLogger).
 		Resolve(t.Context(), pendingHousehold())
 	if got.WeatherStatus != domain.WeatherActive {
 		t.Errorf("Resolve() = %+v, want active", got)
@@ -245,7 +266,7 @@ func TestHouseholdPlaceResolver_ResolvePending(t *testing.T) {
 		repo := &fakeWeatherPlaces{pending: []domain.Household{a, b}}
 		forecasts := &fakePointForecasts{}
 		p := &fakeProvider{point: setagaya, found: true}
-		got, err := app.NewHouseholdPlaceResolver(repo, p, forecasts, discardLogger).ResolvePending(t.Context(), 100)
+		got, err := app.NewHouseholdPlaceResolver(repo, p, forecasts, nil, discardLogger).ResolvePending(t.Context(), 100)
 		if err != nil || got != (app.PlaceSummary{Resolved: 2}) {
 			t.Errorf("ResolvePending() = %+v, %v", got, err)
 		}
@@ -264,7 +285,7 @@ func TestHouseholdPlaceResolver_ResolvePending(t *testing.T) {
 		t.Parallel()
 		repo := &fakeWeatherPlaces{pending: []domain.Household{pendingHousehold(), pendingHousehold()}}
 		p := &fakeProvider{err: errors.New("status 503")}
-		got, err := app.NewHouseholdPlaceResolver(repo, p, nil, discardLogger).ResolvePending(t.Context(), 100)
+		got, err := app.NewHouseholdPlaceResolver(repo, p, nil, nil, discardLogger).ResolvePending(t.Context(), 100)
 		if err != nil || got != (app.PlaceSummary{Failed: 2}) || len(p.resolved) != 2 {
 			t.Errorf("ResolvePending() = %+v, %v, resolved = %v", got, err, p.resolved)
 		}
@@ -273,7 +294,7 @@ func TestHouseholdPlaceResolver_ResolvePending(t *testing.T) {
 	t.Run("見つからない世帯も、保存したと数える", func(t *testing.T) {
 		t.Parallel()
 		repo := &fakeWeatherPlaces{pending: []domain.Household{pendingHousehold()}}
-		got, err := app.NewHouseholdPlaceResolver(repo, &fakeProvider{}, nil, discardLogger).ResolvePending(t.Context(), 100)
+		got, err := app.NewHouseholdPlaceResolver(repo, &fakeProvider{}, nil, nil, discardLogger).ResolvePending(t.Context(), 100)
 		if err != nil || got != (app.PlaceSummary{Resolved: 1}) {
 			t.Errorf("ResolvePending() = %+v, %v", got, err)
 		}
@@ -282,12 +303,12 @@ func TestHouseholdPlaceResolver_ResolvePending(t *testing.T) {
 	t.Run("保存に失敗した世帯は失敗に数え、地域が変わっていた世帯は数えない", func(t *testing.T) {
 		t.Parallel()
 		failing := &fakeWeatherPlaces{pending: []domain.Household{pendingHousehold()}, err: errors.New("db down")}
-		got, _ := app.NewHouseholdPlaceResolver(failing, &fakeProvider{found: true}, nil, discardLogger).ResolvePending(t.Context(), 100)
+		got, _ := app.NewHouseholdPlaceResolver(failing, &fakeProvider{found: true}, nil, nil, discardLogger).ResolvePending(t.Context(), 100)
 		if got != (app.PlaceSummary{Failed: 1}) {
 			t.Errorf("save failed: ResolvePending() = %+v", got)
 		}
 		stale := &fakeWeatherPlaces{pending: []domain.Household{pendingHousehold()}, stale: true}
-		got, _ = app.NewHouseholdPlaceResolver(stale, &fakeProvider{found: true}, nil, discardLogger).ResolvePending(t.Context(), 100)
+		got, _ = app.NewHouseholdPlaceResolver(stale, &fakeProvider{found: true}, nil, nil, discardLogger).ResolvePending(t.Context(), 100)
 		if got != (app.PlaceSummary{}) {
 			t.Errorf("stale: ResolvePending() = %+v", got)
 		}
@@ -296,7 +317,7 @@ func TestHouseholdPlaceResolver_ResolvePending(t *testing.T) {
 	t.Run("世帯を読めなければエラーにする", func(t *testing.T) {
 		t.Parallel()
 		repo := &fakeWeatherPlaces{pendingErr: errors.New("db down")}
-		if _, err := app.NewHouseholdPlaceResolver(repo, &fakeProvider{}, nil, discardLogger).ResolvePending(t.Context(), 100); err == nil {
+		if _, err := app.NewHouseholdPlaceResolver(repo, &fakeProvider{}, nil, nil, discardLogger).ResolvePending(t.Context(), 100); err == nil {
 			t.Error("err = nil")
 		}
 	})
@@ -307,13 +328,105 @@ func TestHouseholdPlaceResolver_ResolvePending(t *testing.T) {
 		cancel()
 		repo := &fakeWeatherPlaces{pending: []domain.Household{pendingHousehold(), pendingHousehold()}}
 		p := &fakeProvider{found: true}
-		if _, err := app.NewHouseholdPlaceResolver(repo, p, nil, discardLogger).ResolvePending(ctx, 100); !errors.Is(err, context.Canceled) {
+		if _, err := app.NewHouseholdPlaceResolver(repo, p, nil, nil, discardLogger).ResolvePending(ctx, 100); !errors.Is(err, context.Canceled) {
 			t.Errorf("err = %v, want context.Canceled", err)
 		}
 		if len(p.resolved) != 0 {
 			t.Errorf("resolved = %v, want none", p.resolved)
 		}
 	})
+}
+
+// 世帯の地点がない（地域が変わった・そろわない・見つからない）ときは、天気の助言を撤回する（weather-advice 要件1-5）。
+// 地点が決まったら、予報を取ってから、世帯の植物を weather_updated で評価する（要件7-8）。
+func TestHouseholdPlaceResolver_WeatherAdvice(t *testing.T) {
+	t.Parallel()
+	setagaya := domain.GridPoint{Lat: 35.6, Lon: 139.6}
+	tests := []struct {
+		name      string
+		status    domain.WeatherStatus
+		point     *domain.GridPoint // Resolve に渡す世帯の地点
+		provider  *fakeProvider
+		repo      *fakeWeatherPlaces
+		wantCalls func(id string) []string
+	}{
+		{
+			name: "地域が変わり、新しい地点が決まった：撤回してから、予報を取って評価する", status: domain.WeatherPending,
+			provider: &fakeProvider{point: setagaya, found: true}, repo: &fakeWeatherPlaces{},
+			wantCalls: func(id string) []string { return []string{"retract:" + id, "evaluate:" + id + ":weather_updated"} },
+		},
+		{
+			name: "見つからない：撤回だけ", status: domain.WeatherPending,
+			provider: &fakeProvider{}, repo: &fakeWeatherPlaces{},
+			wantCalls: func(id string) []string { return []string{"retract:" + id} },
+		},
+		{
+			name: "問い合わせられない：撤回だけ", status: domain.WeatherPending,
+			provider: &fakeProvider{err: errors.New("status 503")}, repo: &fakeWeatherPlaces{},
+			wantCalls: func(id string) []string { return []string{"retract:" + id} },
+		},
+		{
+			name: "引き当ての間に地域が変わった：撤回だけ", status: domain.WeatherPending,
+			provider: &fakeProvider{point: setagaya, found: true}, repo: &fakeWeatherPlaces{stale: true},
+			wantCalls: func(id string) []string { return []string{"retract:" + id} },
+		},
+		{
+			name: "地域がそろわない：撤回だけ", status: domain.WeatherRegionIncomplete,
+			provider: &fakeProvider{}, repo: &fakeWeatherPlaces{},
+			wantCalls: func(id string) []string { return []string{"retract:" + id} },
+		},
+		{
+			name: "地点が決まったまま（名前だけ変えた）：何もしない", status: domain.WeatherActive, point: &setagaya,
+			provider: &fakeProvider{}, repo: &fakeWeatherPlaces{},
+			wantCalls: func(string) []string { return nil },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := pendingHousehold()
+			h.WeatherStatus, h.WeatherPoint = tt.status, tt.point
+			forecasts := &fakePointForecasts{}
+			advice := &fakeWeatherAdvice{forecasts: forecasts}
+			app.NewHouseholdPlaceResolver(tt.repo, tt.provider, forecasts, advice, discardLogger).Resolve(t.Context(), h)
+
+			want := tt.wantCalls(h.ID.String())
+			if !slices.Equal(advice.calls, want) {
+				t.Errorf("calls = %v, want %v", advice.calls, want)
+			}
+			// 評価するのは、予報を取りに行ったあと
+			for _, n := range advice.fetchedBefore {
+				if n != 1 {
+					t.Errorf("evaluated after %d fetches, want 1", n)
+				}
+			}
+		})
+	}
+}
+
+// ジョブで地点が決まった世帯も評価する。その地点の予報がすでにあり、変わらなければ、予報の更新では評価されないため。
+func TestHouseholdPlaceResolver_ResolvePendingEvaluates(t *testing.T) {
+	t.Parallel()
+	setagaya := domain.GridPoint{Lat: 35.6, Lon: 139.6}
+	a := pendingHousehold()
+	advice := &fakeWeatherAdvice{}
+	repo := &fakeWeatherPlaces{pending: []domain.Household{a}}
+	if _, err := app.NewHouseholdPlaceResolver(repo, &fakeProvider{point: setagaya, found: true}, nil, advice, discardLogger).ResolvePending(t.Context(), 100); err != nil {
+		t.Fatal(err)
+	}
+	// pending の世帯の天気の助言は、地域を変えたときに撤回してあるので、ここでは撤回しない
+	if want := []string{"evaluate:" + a.ID.String() + ":weather_updated"}; !slices.Equal(advice.calls, want) {
+		t.Errorf("calls = %v, want %v", advice.calls, want)
+	}
+
+	notFound := &fakeWeatherAdvice{}
+	repo = &fakeWeatherPlaces{pending: []domain.Household{pendingHousehold()}}
+	if _, err := app.NewHouseholdPlaceResolver(repo, &fakeProvider{}, nil, notFound, discardLogger).ResolvePending(t.Context(), 100); err != nil {
+		t.Fatal(err)
+	}
+	if len(notFound.calls) != 0 {
+		t.Errorf("not found: calls = %v, want none", notFound.calls)
+	}
 }
 
 func sameCall(a, b setWeatherPlaceCall) bool {

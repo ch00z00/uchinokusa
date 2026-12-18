@@ -73,6 +73,7 @@ type fakeForecasts struct {
 	readErr    error
 	replaced   []domain.GridPoint
 	notified   []domain.GridPoint
+	households map[domain.GridPoint][]uuid.UUID // NotifyChanged が返す、地点の世帯
 }
 
 func newFakeForecasts() *fakeForecasts {
@@ -99,11 +100,55 @@ func (f *fakeForecasts) Replace(_ context.Context, fc domain.Forecast) (domain.F
 
 func (f *fakeForecasts) NotifyChanged(_ context.Context, p domain.GridPoint) ([]uuid.UUID, error) {
 	f.notified = append(f.notified, p)
-	return nil, f.notifyErr
+	if f.notifyErr != nil {
+		return nil, f.notifyErr
+	}
+	return f.households[p], nil
 }
 
 func newUpdater(repo *fakeForecasts, provider *forecastProvider) *app.WeatherUpdater {
-	return app.NewWeatherUpdater(repo, provider, func() time.Time { return weatherNow }, discardLogger)
+	return app.NewWeatherUpdater(repo, provider, nil, func() time.Time { return weatherNow }, discardLogger)
+}
+
+// 今日・明日の予報が変わった地点の世帯の植物を、weather_updated で評価する（weather-advice 要件7-8）。
+func TestWeatherUpdater_UpdateEvaluatesAdvice(t *testing.T) {
+	t.Parallel()
+	h1, h2, h3 := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+
+	t.Run("予報が変わった地点の世帯を評価する", func(t *testing.T) {
+		t.Parallel()
+		repo := newFakeForecasts()
+		repo.households = map[domain.GridPoint][]uuid.UUID{tokyoPoint: {h1, h2}, osakaPoint: {h3}}
+		// 大阪は前と同じ予報
+		repo.stored[osakaPoint] = forecastOf(osakaPoint, dec17, 3, 7)
+		provider := &forecastProvider{forecasts: map[domain.GridPoint]domain.Forecast{
+			tokyoPoint: forecastOf(tokyoPoint, dec17, 3, 5),
+			osakaPoint: forecastOf(osakaPoint, dec17, 3, 7),
+		}}
+		advice := &fakeWeatherAdvice{}
+		if _, err := app.NewWeatherUpdater(repo, provider, advice, func() time.Time { return weatherNow }, discardLogger).
+			Update(t.Context(), []domain.GridPoint{tokyoPoint, osakaPoint}); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"evaluate:" + h1.String() + ":weather_updated", "evaluate:" + h2.String() + ":weather_updated"}
+		if !slices.Equal(advice.calls, want) {
+			t.Errorf("calls = %v, want %v", advice.calls, want)
+		}
+	})
+
+	t.Run("知らせるのに失敗した地点の世帯は評価しない", func(t *testing.T) {
+		t.Parallel()
+		repo := newFakeForecasts()
+		repo.households = map[domain.GridPoint][]uuid.UUID{tokyoPoint: {h1}}
+		repo.notifyErr = errors.New("db down")
+		provider := &forecastProvider{forecasts: map[domain.GridPoint]domain.Forecast{tokyoPoint: forecastOf(tokyoPoint, dec17, 3, 5)}}
+		advice := &fakeWeatherAdvice{}
+		app.NewWeatherUpdater(repo, provider, advice, func() time.Time { return weatherNow }, discardLogger).
+			Update(t.Context(), []domain.GridPoint{tokyoPoint})
+		if len(advice.calls) != 0 {
+			t.Errorf("calls = %v, want none", advice.calls)
+		}
+	})
 }
 
 func TestWeatherUpdater_Today(t *testing.T) {

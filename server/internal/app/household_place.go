@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ch00z00/uchinokusa/server/internal/advisor"
 	"github.com/ch00z00/uchinokusa/server/internal/domain"
 )
 
@@ -40,6 +41,7 @@ type HouseholdPlaceResolver struct {
 	households HouseholdWeatherRepository
 	provider   WeatherProvider
 	forecasts  PointForecasts // nil なら、位置が決まった直後の予報の取得をしない
+	advice     WeatherAdvice  // nil なら、天気の助言の評価・撤回をしない
 	logger     *slog.Logger
 	// Timeout は、提供元への位置の問い合わせを打ち切る時間である（初期値3秒）。世帯の保存の応答を待たせすぎないため。
 	Timeout time.Duration
@@ -47,9 +49,9 @@ type HouseholdPlaceResolver struct {
 	FetchTimeout time.Duration
 }
 
-func NewHouseholdPlaceResolver(households HouseholdWeatherRepository, provider WeatherProvider, forecasts PointForecasts, logger *slog.Logger) *HouseholdPlaceResolver {
+func NewHouseholdPlaceResolver(households HouseholdWeatherRepository, provider WeatherProvider, forecasts PointForecasts, advice WeatherAdvice, logger *slog.Logger) *HouseholdPlaceResolver {
 	return &HouseholdPlaceResolver{
-		households: households, provider: provider, forecasts: forecasts, logger: logger,
+		households: households, provider: provider, forecasts: forecasts, advice: advice, logger: logger,
 		Timeout: 3 * time.Second, FetchTimeout: 5 * time.Second,
 	}
 }
@@ -71,6 +73,11 @@ const (
 //
 // 保存は、引き当てを始めたときの地域がいまも同じ場合だけ行う（引き当ての間に地域がまた変わったら、古い結果で上書きしない）。
 func (r *HouseholdPlaceResolver) Resolve(ctx context.Context, h domain.Household) domain.Household {
+	if h.WeatherPoint == nil && r.advice != nil {
+		// 地点がない（地域が変わって消えた・そろわない・見つからない）世帯に、前の地点の天気の助言を残さない（要件1-5）。
+		// 地点が決まったままの世帯（名前だけ変えた）では撤回しない
+		r.advice.RetractWeatherAdvice(ctx, h.ID)
+	}
 	saved, outcome := r.resolve(ctx, h)
 	if outcome != placeSaved {
 		return h
@@ -80,11 +87,22 @@ func (r *HouseholdPlaceResolver) Resolve(ctx context.Context, h domain.Household
 		r.forecasts.FetchIfMissing(fetchCtx, *saved.WeatherPoint)
 		cancel()
 	}
+	r.evaluate(ctx, saved)
 	return saved
 }
 
+// evaluate は、地点が決まった世帯の植物を、weather_updated で評価する（要件7-8）。
+// その地点の予報がすでに保存されていて変わらなければ、予報の更新では評価されないため、ここで評価する。
+// 予報を取ったときは予報の更新でも評価されるが、重複防止のキーで提案は増えない。
+func (r *HouseholdPlaceResolver) evaluate(ctx context.Context, h domain.Household) {
+	if r.advice != nil && h.WeatherPoint != nil {
+		r.advice.EvaluateHousehold(ctx, h.ID, advisor.TriggerWeatherUpdated)
+	}
+}
+
 // ResolvePending は、天気の状態が pending の世帯（前に問い合わせられなかった世帯）の位置を、古い順に limit 件まで引く。
-// 天気の取得のジョブが、地点の予報をまとめて取る前に呼ぶので、ここでは予報を取らない。
+// 天気の取得のジョブが、地点の予報をまとめて取る前に呼ぶので、ここでは予報を取らない。地点が決まった世帯は評価する
+// （予報がまだない地点なら、何も出さず、このあとの予報の更新で評価される）。
 // 世帯を読めなかった・ctx が終わったときだけ err を返す。
 func (r *HouseholdPlaceResolver) ResolvePending(ctx context.Context, limit int) (PlaceSummary, error) {
 	var sum PlaceSummary
@@ -96,9 +114,10 @@ func (r *HouseholdPlaceResolver) ResolvePending(ctx context.Context, limit int) 
 		if err := ctx.Err(); err != nil {
 			return sum, err
 		}
-		switch _, outcome := r.resolve(ctx, h); outcome {
+		switch saved, outcome := r.resolve(ctx, h); outcome {
 		case placeSaved:
 			sum.Resolved++
+			r.evaluate(ctx, saved)
 		case placeFailed:
 			sum.Failed++
 		}

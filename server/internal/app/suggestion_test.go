@@ -26,19 +26,48 @@ type fakeSuggestions struct {
 	listedOn   []civil.Date
 	acceptedOn []civil.Date
 	retracted  []retraction
+	// plants は、世帯のアーカイブしていない植物である。subject を植物の ID だけ変えて返す
+	plants        []uuid.UUID
+	plantsErr     error
+	plantsListed  int
+	retractedAll  []string // RetractProvider で撤回したプロバイダ
+	retractAllErr error
+	retractErr    error
 }
 
 type retraction struct {
 	providerID string
 	taskID     uuid.UUID
+	plantID    uuid.UUID
+	validFrom  civil.Date
 	keep       []string
 }
 
 func (f *fakeSuggestions) Subject(_ context.Context, plantID uuid.UUID) (advisor.Subject, error) {
-	if plantID != f.subject.Plant.ID {
-		return advisor.Subject{}, domain.ErrNotFound
+	if plantID == f.subject.Plant.ID {
+		return f.subject, nil
 	}
-	return f.subject, nil
+	if slices.Contains(f.plants, plantID) {
+		sub := f.subject
+		sub.Plant.ID = plantID
+		return sub, nil
+	}
+	return advisor.Subject{}, domain.ErrNotFound
+}
+
+func (f *fakeSuggestions) RetractForPlant(_ context.Context, householdID uuid.UUID, providerID string, plantID uuid.UUID, validFrom civil.Date, keep []string) error {
+	f.retracted = append(f.retracted, retraction{providerID: providerID, plantID: plantID, validFrom: validFrom, keep: keep})
+	return f.retractErr
+}
+
+func (f *fakeSuggestions) RetractProvider(_ context.Context, householdID uuid.UUID, providerID string) error {
+	f.retractedAll = append(f.retractedAll, providerID)
+	return f.retractAllErr
+}
+
+func (f *fakeSuggestions) ActivePlantIDs(_ context.Context, householdID uuid.UUID) ([]uuid.UUID, error) {
+	f.plantsListed++
+	return f.plants, f.plantsErr
 }
 
 func (f *fakeSuggestions) Save(_ context.Context, s domain.Suggestion) (domain.Suggestion, bool, error) {
@@ -273,6 +302,50 @@ func TestSuggestionService_Evaluate(t *testing.T) {
 		}
 	})
 
+	for _, trigger := range []advisor.Trigger{advisor.TriggerDaily, advisor.TriggerWeatherUpdated} {
+		t.Run(string(trigger)+"では、プロバイダが今回返さなかった、その植物への今日の提案を撤回する", func(t *testing.T) {
+			t.Parallel()
+			f := newSuggestionFixture()
+			trig := []advisor.Trigger{trigger}
+			ok := &fakeAdvisor{id: "weather.v1", triggers: trig, proposals: []advisor.Proposal{proposal("k1")}}
+			none := &fakeAdvisor{id: "other.v1", triggers: trig}
+			failing := &fakeAdvisor{id: "fail.v1", triggers: trig, err: errors.New("boom")}
+			f.service(ok, none, failing).Evaluate(t.Context(), app.AdviceEvent{Trigger: trigger, PlantID: f.plant})
+			// 今日は世帯のタイムゾーンで決める。失敗したプロバイダの提案は撤回しない
+			today := civil.Date{Year: 2026, Month: 11, Day: 6}
+			want := []retraction{
+				{providerID: "weather.v1", plantID: f.plant, validFrom: today, keep: []string{"k1"}},
+				{providerID: "other.v1", plantID: f.plant, validFrom: today, keep: []string{}},
+			}
+			if !reflect.DeepEqual(f.repo.retracted, want) {
+				t.Errorf("retracted = %+v, want %+v", f.repo.retracted, want)
+			}
+		})
+	}
+
+	t.Run("今日の提案の撤回に失敗しても、記録して続ける", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		f.repo.retractErr = errors.New("db down")
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerDaily}, proposals: []advisor.Proposal{proposal("k1")}}
+		got := f.service(a).Evaluate(t.Context(), app.AdviceEvent{Trigger: advisor.TriggerDaily, PlantID: f.plant})
+		if len(got) != 1 || !strings.Contains(f.logs.String(), "db down") {
+			t.Errorf("suggestions = %+v, logs = %q", got, f.logs.String())
+		}
+	})
+
+	t.Run("プロバイダに世帯の地点の予報を渡す", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		forecast := &domain.Forecast{Point: domain.GridPoint{Lat: 35.7, Lon: 139.7}}
+		f.repo.subject.Forecast = forecast
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerWeatherUpdated}}
+		f.service(a).Evaluate(t.Context(), app.AdviceEvent{Trigger: advisor.TriggerWeatherUpdated, PlantID: f.plant})
+		if len(a.got) != 1 || a.got[0].Forecast != forecast {
+			t.Errorf("context = %+v", a.got)
+		}
+	})
+
 	t.Run("予定日の変更では、対象のタスクを渡す", func(t *testing.T) {
 		t.Parallel()
 		f := newSuggestionFixture()
@@ -281,6 +354,79 @@ func TestSuggestionService_Evaluate(t *testing.T) {
 		f.service(a).Evaluate(t.Context(), app.AdviceEvent{Trigger: advisor.TriggerTaskDueChanged, PlantID: f.plant, TaskID: task})
 		if len(a.got) != 1 || a.got[0].TaskID != task {
 			t.Errorf("context = %+v", a.got)
+		}
+	})
+}
+
+func TestSuggestionService_EvaluateHousehold(t *testing.T) {
+	t.Parallel()
+
+	t.Run("世帯の植物を、きっかけで1つずつ評価する", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		p1, p2 := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+		f.repo.plants = []uuid.UUID{p1, p2}
+		weather := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerWeatherUpdated}}
+		repotting := &fakeAdvisor{id: "repotting.v1", triggers: []advisor.Trigger{advisor.TriggerPlantCreated}}
+		f.service(weather, repotting).EvaluateHousehold(t.Context(), f.household, advisor.TriggerWeatherUpdated)
+
+		var plants []uuid.UUID
+		for _, in := range weather.got {
+			if in.Trigger != advisor.TriggerWeatherUpdated {
+				t.Errorf("trigger = %q", in.Trigger)
+			}
+			plants = append(plants, in.Plant.ID)
+		}
+		if !slices.Equal(plants, []uuid.UUID{p1, p2}) || len(repotting.got) != 0 {
+			t.Errorf("evaluated plants = %v, repotting calls = %d", plants, len(repotting.got))
+		}
+	})
+
+	t.Run("きっかけのプロバイダがなければ、植物を読まない", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		f.repo.plants = []uuid.UUID{uuid.Must(uuid.NewV7())}
+		f.service(&fakeAdvisor{id: "repotting.v1", triggers: []advisor.Trigger{advisor.TriggerPlantCreated}}).
+			EvaluateHousehold(t.Context(), f.household, advisor.TriggerWeatherUpdated)
+		if f.repo.plantsListed != 0 {
+			t.Errorf("plants listed %d times", f.repo.plantsListed)
+		}
+	})
+
+	t.Run("植物を読めなければ、記録だけする", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		f.repo.plantsErr = errors.New("db down")
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerWeatherUpdated}}
+		f.service(a).EvaluateHousehold(t.Context(), f.household, advisor.TriggerWeatherUpdated)
+		if len(a.got) != 0 || !strings.Contains(f.logs.String(), "db down") {
+			t.Errorf("calls = %d, logs = %q", len(a.got), f.logs.String())
+		}
+	})
+}
+
+func TestSuggestionService_RetractWeatherAdvice(t *testing.T) {
+	t.Parallel()
+
+	t.Run("天気の更新をきっかけに持つプロバイダの提案だけを撤回する", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		weather := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerDaily, advisor.TriggerWeatherUpdated}}
+		daily := &fakeAdvisor{id: "daily.v1", triggers: []advisor.Trigger{advisor.TriggerDaily}}
+		repotting := &fakeAdvisor{id: "repotting.v1", triggers: []advisor.Trigger{advisor.TriggerPlantCreated}}
+		f.service(repotting, daily, weather).RetractWeatherAdvice(t.Context(), f.household)
+		if !slices.Equal(f.repo.retractedAll, []string{"weather.v1"}) {
+			t.Errorf("retracted providers = %v", f.repo.retractedAll)
+		}
+	})
+
+	t.Run("撤回に失敗しても、記録だけする", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		f.repo.retractAllErr = errors.New("db down")
+		f.service(&fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerWeatherUpdated}}).RetractWeatherAdvice(t.Context(), f.household)
+		if !strings.Contains(f.logs.String(), "db down") {
+			t.Errorf("logs = %q", f.logs.String())
 		}
 	})
 }

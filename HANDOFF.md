@@ -72,7 +72,9 @@
 
 ## Phase 2：天気の助言（2026-12-15 に仕様を承認、2026-12-16 に改訂）
 - 仕様：`.kiro/specs/weather-advice/`（requirements.md・design.md・tasks.md）。実装は `/kiro:spec-impl weather-advice <タスク番号>` で1タスクずつ進める
-- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3・2.4・3.1・3.2 が完了（2026-12-18。タスク 3 がそろった）。次は 4.1（提案の評価を天気の助言に合わせて広げる）
+- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3・2.4・3.1・3.2・4.1 が完了（2026-12-18）。次は 4.2（水やりの規則。値がないので、作り方をユーザーに相談してから）
+  - 4.1 の作り：きっかけ `advisor.TriggerWeatherUpdated`、`advisor.Subject.Forecast`（世帯の地点の保存済みの予報）。`SuggestionService` は、日次・天気の更新の評価で、その植物への今日の未回答の提案のうち返さなかったものを撤回する（`RetractForPlant`）。`EvaluateHousehold`・`RetractWeatherAdvice` を足し、`WeatherUpdater`（予報が変わった地点の世帯）と `HouseholdPlaceResolver`（地点が決まった・なくなった世帯）から `app.WeatherAdvice` として呼ぶ
+  - **アプリへの影響**：天気の助言の撤回は、既存の `suggestion` の `updated` の変更通知で届く（状態が `expired` になり、一覧から消える）。天気のプロバイダはまだ登録していない（4.5）ので、今は天気の助言は作られない
   - 3.2 の作り：`internal/advisor/weather_rules.go`（`WeatherRules`・`Threshold`・`Source`・`Validate`・`DefaultWeatherRules`）。`serve` は起動時に `DefaultWeatherRules.Validate()` を呼び、誤りがあれば起動しない。値を足すときは、判断の記録を足し、`TestDefaultWeatherRules` の「出典のない規則は nil」の確認も直す
   - 3.1 の結果（`docs/decisions/0041`）：数値の出典があるのは、屋外の暑さ（最高気温 > 35℃）と風（平均風速 `WindMaxMS` ≥ 15 m/s）だけ。ほかの8つの規則はしきい値を nil にして出さない。**アプリへの影響**：当面、天気の助言は屋外の植物の暑さと風だけで、水やりの助言（雨・湿度）と室内の助言（日差し・窓際の冷え込み）は出ない
   - 出典は検索結果の要約の引用（ページを読む道具が全てのページを断るため。ユーザーが認めた）。確かな出典を探し続ける（`docs/backlog.md`）。値を足すときは、判断の記録を新しく足す

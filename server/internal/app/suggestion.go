@@ -22,6 +22,12 @@ type SuggestionRepository interface {
 	Save(ctx context.Context, s domain.Suggestion) (saved domain.Suggestion, created bool, err error)
 	// Retract は、プロバイダの、タスクへの未回答の提案のうち、キーが keep にないものを撤回する（状態を expired にする）。
 	Retract(ctx context.Context, householdID uuid.UUID, providerID string, taskID uuid.UUID, keep []string) error
+	// RetractForPlant は、プロバイダの、植物への未回答の提案のうち、有効期間が validFrom に始まり、キーが keep にないものを撤回する。
+	RetractForPlant(ctx context.Context, householdID uuid.UUID, providerID string, plantID uuid.UUID, validFrom civil.Date, keep []string) error
+	// RetractProvider は、世帯の、プロバイダの未回答の提案をすべて撤回する。
+	RetractProvider(ctx context.Context, householdID uuid.UUID, providerID string) error
+	// ActivePlantIDs は、世帯の、アーカイブしていない植物の ID を返す。
+	ActivePlantIDs(ctx context.Context, householdID uuid.UUID) ([]uuid.UUID, error)
 	// HouseholdOf は、提案が属する世帯の ID を返す。提案がなければ domain.ErrNotFound を返す。
 	HouseholdOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	TimeZoneOf(ctx context.Context, householdID uuid.UUID) (string, error)
@@ -66,8 +72,8 @@ func NewSuggestionService(repo SuggestionRepository, registry *advisor.Registry,
 // プロバイダのエラー・panic・形の誤った提案は、そのプロバイダ（その提案）だけを飛ばし、ほかのプロバイダは続ける。
 // アーカイブした植物には、プロバイダを呼ばない。
 //
-// タスクへの評価（task_due_changed）では、プロバイダが今回返さなかった、そのタスクへの前の未回答の提案を撤回する。
-// 予定日を変えたあとに、前の予定日についての助言が残らないようにするため。失敗したプロバイダの提案は撤回しない。
+// プロバイダが今回返さなかった前の未回答の提案は撤回する（範囲は retract）。予定日を変えたあとに前の予定日についての助言が、
+// 予報が変わったあとに前の予報についての助言が残らないようにするため。失敗したプロバイダの提案は撤回しない。
 func (s *SuggestionService) Evaluate(ctx context.Context, ev AdviceEvent) []domain.Suggestion {
 	subject, err := s.repo.Subject(ctx, ev.PlantID)
 	if err != nil {
@@ -99,13 +105,54 @@ func (s *SuggestionService) Evaluate(ctx context.Context, ev AdviceEvent) []doma
 				created = append(created, saved)
 			}
 		}
-		if ev.TaskID != uuid.Nil {
-			if err := s.repo.Retract(ctx, subject.Household.ID, a.ID(), ev.TaskID, keep); err != nil {
-				s.logger.ErrorContext(ctx, "retract suggestions", "advisor", a.ID(), "task_id", ev.TaskID, "error", err)
-			}
-		}
+		s.retract(ctx, a.ID(), in, keep)
 	}
 	return created
+}
+
+// EvaluateHousehold は、世帯の、アーカイブしていない植物を、きっかけで1つずつ評価する（weather-advice 要件7-8）。
+// きっかけのプロバイダがなければ、植物を読まない。エラーは返さず記録だけする。
+func (s *SuggestionService) EvaluateHousehold(ctx context.Context, householdID uuid.UUID, trigger advisor.Trigger) {
+	if len(s.registry.For(trigger)) == 0 {
+		return
+	}
+	plants, err := s.repo.ActivePlantIDs(ctx, householdID)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "list household plants for advice", "trigger", trigger, "household_id", householdID, "error", err)
+		return
+	}
+	for _, id := range plants {
+		s.Evaluate(ctx, AdviceEvent{Trigger: trigger, PlantID: id})
+	}
+}
+
+// RetractWeatherAdvice は、世帯の、天気の助言（weather_updated をきっかけに持つプロバイダの提案）の未回答のものを撤回する。
+// 世帯の地点がなくなった・変わったときに使う（weather-advice 要件1-5）。エラーは返さず記録だけする。
+func (s *SuggestionService) RetractWeatherAdvice(ctx context.Context, householdID uuid.UUID) {
+	for _, a := range s.registry.For(advisor.TriggerWeatherUpdated) {
+		if err := s.repo.RetractProvider(ctx, householdID, a.ID()); err != nil {
+			s.logger.ErrorContext(ctx, "retract weather advice", "advisor", a.ID(), "household_id", householdID, "error", err)
+		}
+	}
+}
+
+// retract は、プロバイダが今回返さなかった前の提案を撤回する。撤回の範囲は、きっかけで決まる。
+//   - タスクへの評価（TaskID がある）：そのタスクへの未回答の提案
+//   - 日次・天気の更新：その植物への、今日に始まる未回答の提案（天気の助言は今日だけ有効なので、予報が変わって
+//     出さなくなった今日の助言を残さない。weather-advice の判断3）
+func (s *SuggestionService) retract(ctx context.Context, providerID string, in advisor.Context, keep []string) {
+	var err error
+	switch {
+	case in.TaskID != uuid.Nil:
+		err = s.repo.Retract(ctx, in.Household.ID, providerID, in.TaskID, keep)
+	case in.Trigger == advisor.TriggerDaily || in.Trigger == advisor.TriggerWeatherUpdated:
+		err = s.repo.RetractForPlant(ctx, in.Household.ID, providerID, in.Plant.ID, in.Today, keep)
+	default:
+		return
+	}
+	if err != nil {
+		s.logger.ErrorContext(ctx, "retract suggestions", "advisor", providerID, "trigger", in.Trigger, "plant_id", in.Plant.ID, "task_id", in.TaskID, "error", err)
+	}
 }
 
 // advise は、プロバイダを呼ぶ。panic もエラーにして、元の操作を止めない。

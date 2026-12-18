@@ -29,7 +29,7 @@ func NewSuggestionRepository(pool *pgxpool.Pool) *SuggestionRepository {
 	return &SuggestionRepository{pool: pool, q: sqlcgen.New(pool)}
 }
 
-// Subject は、植物と、その世帯・植物マスタ・置き場所・タスク（削除を除く）・最近の記録を返す。植物がなければ domain.ErrNotFound を返す。
+// Subject は、植物と、その世帯・植物マスタ・置き場所・タスク（削除を除く）・最近の記録・世帯の地点の予報を返す。植物がなければ domain.ErrNotFound を返す。
 func (r *SuggestionRepository) Subject(ctx context.Context, plantID uuid.UUID) (advisor.Subject, error) {
 	householdID, err := r.q.GetPlantHouseholdID(ctx, plantID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -78,6 +78,16 @@ func (r *SuggestionRepository) Subject(ctx context.Context, plantID uuid.UUID) (
 			return advisor.Subject{}, err
 		}
 		sub.Tasks = append(sub.Tasks, t)
+	}
+	if p := sub.Household.WeatherPoint; p != nil {
+		days, err := r.q.ListForecastDays(ctx, sqlcgen.ListForecastDaysParams{Lat: p.Lat, Lon: p.Lon})
+		if err != nil {
+			return advisor.Subject{}, fmt.Errorf("list forecast days: %w", err)
+		}
+		if len(days) > 0 {
+			forecast := toDomainForecast(*p, days)
+			sub.Forecast = &forecast
+		}
 	}
 	records, err := r.q.ListPlantRecords(ctx, sqlcgen.ListPlantRecordsParams{HouseholdID: householdID, PlantID: plantID, RowLimit: RecentRecordLimit})
 	if err != nil {
@@ -157,6 +167,48 @@ func (r *SuggestionRepository) Retract(ctx context.Context, householdID uuid.UUI
 		}
 		return nil
 	})
+}
+
+// RetractForPlant は、プロバイダの、植物への未回答の提案のうち、有効期間が validFrom に始まり、キーが keep にないものを撤回する。
+func (r *SuggestionRepository) RetractForPlant(ctx context.Context, householdID uuid.UUID, providerID string, plantID uuid.UUID, validFrom civil.Date, keep []string) error {
+	if keep == nil {
+		keep = []string{} // NULL の配列では <> ALL が NULL になり、何も撤回しないため
+	}
+	return withChanges(ctx, r.pool, func(q *sqlcgen.Queries, ch *changes) error {
+		rows, err := q.RetractPlantSuggestions(ctx, sqlcgen.RetractPlantSuggestionsParams{
+			HouseholdID: householdID, ProviderID: providerID, PlantID: nullUUID(plantID), ValidFrom: pgDate(validFrom), KeepKeys: keep,
+		})
+		if err != nil {
+			return fmt.Errorf("retract plant suggestions: %w", err)
+		}
+		for _, row := range rows {
+			ch.add(householdID, domain.ChangeSuggestion, row.ID, domain.ChangeUpdated, row.PlantID.UUID)
+		}
+		return nil
+	})
+}
+
+// RetractProvider は、世帯の、プロバイダの未回答の提案をすべて撤回する。
+func (r *SuggestionRepository) RetractProvider(ctx context.Context, householdID uuid.UUID, providerID string) error {
+	return withChanges(ctx, r.pool, func(q *sqlcgen.Queries, ch *changes) error {
+		rows, err := q.RetractProviderSuggestions(ctx, sqlcgen.RetractProviderSuggestionsParams{HouseholdID: householdID, ProviderID: providerID})
+		if err != nil {
+			return fmt.Errorf("retract provider suggestions: %w", err)
+		}
+		for _, row := range rows {
+			ch.add(householdID, domain.ChangeSuggestion, row.ID, domain.ChangeUpdated, row.PlantID.UUID)
+		}
+		return nil
+	})
+}
+
+// ActivePlantIDs は、世帯の、アーカイブしていない植物の ID を返す。
+func (r *SuggestionRepository) ActivePlantIDs(ctx context.Context, householdID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := r.q.ListHouseholdActivePlantIDs(ctx, householdID)
+	if err != nil {
+		return nil, fmt.Errorf("list household active plants: %w", err)
+	}
+	return ids, nil
 }
 
 // HouseholdOf は、提案が属する世帯の ID を返す。提案がなければ domain.ErrNotFound を返す。

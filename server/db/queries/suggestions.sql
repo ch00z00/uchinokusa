@@ -55,3 +55,23 @@ SELECT * FROM species WHERE id = $1;
 -- name: GetAdviceLocation :one
 -- プロバイダに渡す、植物の置き場所
 SELECT * FROM locations WHERE id = $1 AND household_id = $2;
+
+-- name: RetractPlantSuggestions :many
+-- プロバイダの、植物への未回答の提案のうち、有効期間が valid_from に始まり、今回返さなかったもの（キーが keep_keys にないもの）を撤回する。
+-- 日次・天気の更新の評価で使う（weather-advice の判断3）。知らせる順を決めるため、作った順に返す
+WITH retracted AS (
+  UPDATE suggestions SET status = 'expired'
+  WHERE household_id = sqlc.arg(household_id) AND provider_id = sqlc.arg(provider_id) AND plant_id = sqlc.arg(plant_id)
+    AND status = 'pending' AND valid_from = sqlc.arg(valid_from) AND dedupe_key <> ALL(sqlc.arg(keep_keys)::text[])
+  RETURNING id, plant_id, created_at
+)
+SELECT id, plant_id FROM retracted ORDER BY created_at, id;
+
+-- name: RetractProviderSuggestions :many
+-- 世帯の、プロバイダの未回答の提案をすべて撤回する。世帯の地点がなくなった・変わったときに使う（weather-advice 要件1-5）
+WITH retracted AS (
+  UPDATE suggestions SET status = 'expired'
+  WHERE household_id = sqlc.arg(household_id) AND provider_id = sqlc.arg(provider_id) AND status = 'pending'
+  RETURNING id, plant_id, created_at
+)
+SELECT id, plant_id FROM retracted ORDER BY created_at, id;

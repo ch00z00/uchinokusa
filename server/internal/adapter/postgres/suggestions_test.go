@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -358,5 +359,145 @@ func TestSuggestionRepository_Subject(t *testing.T) {
 	}
 	if _, err := f.suggestions.Subject(f.ctx, uuid.Must(uuid.NewV7())); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+}
+
+// weatherAdvice は、モンステラ（または plant）への、今日（from）だけ有効な天気の助言である。
+func (f suggestionFixture) weatherAdvice(key string, plant uuid.UUID, from civil.Date) domain.Suggestion {
+	s := f.repotting(key)
+	s.PlantID, s.ProviderID, s.Kind, s.Action = plant, "weather.v1", domain.SuggestionDo, domain.SuggestionInfo
+	s.TaskKind, s.TaskSchedule, s.ProposedDate = "", domain.Schedule{}, civil.Date{}
+	s.ValidFrom, s.ValidUntil = from, from
+	return f.save(s)
+}
+
+func (f suggestionFixture) status(id uuid.UUID) string {
+	f.t.Helper()
+	var st string
+	f.queryRow(`SELECT status FROM suggestions WHERE id = $1`, id).scan(&st)
+	return st
+}
+
+// 日次・天気の更新の評価で、プロバイダが今回返さなかった、その植物への今日の提案を撤回する（weather-advice の判断3）。
+func TestSuggestionRepository_RetractForPlant(t *testing.T) {
+	t.Parallel()
+	f := newSuggestionFixture(t)
+	old := f.weatherAdvice("old", f.monsteraPlant, nov(6))
+	kept := f.weatherAdvice("kept", f.monsteraPlant, nov(6))
+	yesterday := f.weatherAdvice("yesterday", f.monsteraPlant, nov(5))
+	dismissed := f.weatherAdvice("dismissed", f.monsteraPlant, nov(6))
+	if _, err := f.suggestions.Dismiss(f.ctx, f.home, dismissed.ID, f.sakura); err != nil {
+		t.Fatal(err)
+	}
+	otherPlant := f.weatherAdvice("other-plant", f.pothosPlant, nov(6))
+	otherProvider := f.repotting("repotting")
+	otherProvider.ValidFrom = nov(6)
+	otherProvider = f.save(otherProvider)
+
+	w := watchChanges(t, f.pool)
+	assertChanges(t, w, func() []change {
+		if err := f.suggestions.RetractForPlant(f.ctx, f.home, "weather.v1", f.monsteraPlant, nov(6), []string{"kept"}); err != nil {
+			t.Fatal(err)
+		}
+		// 撤回した提案は、ほかのメンバーの画面に知らせる
+		return []change{{f.home, domain.ChangeSuggestion, old.ID, domain.ChangeUpdated, f.monsteraPlant}}
+	})
+	// 撤回するのは、そのプロバイダの、その植物への、今日に始まる未回答の提案で、今回返さなかったものだけ
+	for id, want := range map[uuid.UUID]string{
+		old.ID: "expired", kept.ID: "pending", yesterday.ID: "pending", dismissed.ID: "dismissed",
+		otherPlant.ID: "pending", otherProvider.ID: "pending",
+	} {
+		if got := f.status(id); got != want {
+			t.Errorf("%v: status = %s, want %s", id, got, want)
+		}
+	}
+
+	t.Run("残すキーがなければ、今日の提案をすべて撤回する", func(t *testing.T) {
+		if err := f.suggestions.RetractForPlant(f.ctx, f.home, "weather.v1", f.monsteraPlant, nov(6), nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.status(kept.ID); got != "expired" {
+			t.Errorf("status = %s, want expired", got)
+		}
+	})
+}
+
+// 世帯の地点がなくなった・変わったときに、天気の助言の未回答のものをすべて撤回する（weather-advice 要件1-5）。
+func TestSuggestionRepository_RetractProvider(t *testing.T) {
+	t.Parallel()
+	f := newSuggestionFixture(t)
+	today := f.weatherAdvice("today", f.monsteraPlant, nov(6))
+	yesterday := f.weatherAdvice("yesterday", f.pothosPlant, nov(5))
+	dismissed := f.weatherAdvice("dismissed", f.monsteraPlant, nov(6))
+	if _, err := f.suggestions.Dismiss(f.ctx, f.home, dismissed.ID, f.sakura); err != nil {
+		t.Fatal(err)
+	}
+	repotting := f.save(f.repotting("repotting"))
+	otherHousehold := f.repotting("other")
+	otherHousehold.HouseholdID, otherHousehold.ProviderID = f.other, "weather.v1"
+	otherHousehold.PlantID = createPlant(t, f.pool, f.other, f.otherLocation, false)
+	otherHousehold = f.save(otherHousehold)
+
+	w := watchChanges(t, f.pool)
+	assertChanges(t, w, func() []change {
+		if err := f.suggestions.RetractProvider(f.ctx, f.home, "weather.v1"); err != nil {
+			t.Fatal(err)
+		}
+		return []change{
+			{f.home, domain.ChangeSuggestion, today.ID, domain.ChangeUpdated, f.monsteraPlant},
+			{f.home, domain.ChangeSuggestion, yesterday.ID, domain.ChangeUpdated, f.pothosPlant},
+		}
+	})
+	for id, want := range map[uuid.UUID]string{
+		today.ID: "expired", yesterday.ID: "expired", dismissed.ID: "dismissed", repotting.ID: "pending", otherHousehold.ID: "pending",
+	} {
+		if got := f.status(id); got != want {
+			t.Errorf("%v: status = %s, want %s", id, got, want)
+		}
+	}
+}
+
+func TestSuggestionRepository_ActivePlantIDs(t *testing.T) {
+	t.Parallel()
+	f := newSuggestionFixture(t)
+	archived := createPlant(t, f.pool, f.home, f.living, true)
+	createPlant(t, f.pool, f.other, f.otherLocation, false)
+
+	got, err := f.suggestions.ActivePlantIDs(f.ctx, f.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// アーカイブした植物と、ほかの世帯の植物は含めない。作った順に返す
+	if want := []uuid.UUID{f.monsteraPlant, f.pothosPlant}; !slices.Equal(got, want) || slices.Contains(got, archived) {
+		t.Errorf("ActivePlantIDs() = %v, want %v", got, want)
+	}
+}
+
+// プロバイダに、世帯の地点の保存済みの予報を渡す（weather-advice 要件4〜6）。
+func TestSuggestionRepository_SubjectForecast(t *testing.T) {
+	t.Parallel()
+	f := newSuggestionFixture(t)
+
+	noPoint, err := f.suggestions.Subject(f.ctx, f.monsteraPlant)
+	if err != nil || noPoint.Forecast != nil {
+		t.Fatalf("without a point: forecast = %+v, err = %v", noPoint.Forecast, err)
+	}
+
+	activate(t, f.pool, f.home, tokyo.Lat, tokyo.Lon)
+	noForecast, err := f.suggestions.Subject(f.ctx, f.monsteraPlant)
+	if err != nil || noForecast.Forecast != nil {
+		t.Fatalf("without a forecast: forecast = %+v, err = %v", noForecast.Forecast, err)
+	}
+
+	if _, _, err := postgres.NewWeatherRepository(f.pool).Replace(f.ctx, testForecast(tokyo, nov(6), 3)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.suggestions.Subject(f.ctx, f.monsteraPlant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Forecast == nil || got.Forecast.Point != tokyo || len(got.Forecast.Days) != 3 || got.Forecast.Days[0].Date != nov(6) ||
+		got.Forecast.Days[0].TempMinC == nil || *got.Forecast.Days[0].TempMinC != 3 {
+		t.Errorf("forecast = %+v", got.Forecast)
 	}
 }

@@ -21,7 +21,9 @@ type Trigger string
 const (
 	TriggerPlantCreated   Trigger = "plant_created"    // 植物の登録
 	TriggerTaskDueChanged Trigger = "task_due_changed" // タスクの予定日の変更（Context.TaskID が対象のタスク）
-	TriggerDaily          Trigger = "daily"            // 日次のジョブ（MVP では呼ぶプロバイダがない）
+	TriggerDaily          Trigger = "daily"            // 日次のジョブ
+	// TriggerWeatherUpdated は、世帯の地点の今日・明日の予報が変わった、または世帯の地点が決まったことである（weather-advice 要件7-8）。
+	TriggerWeatherUpdated Trigger = "weather_updated"
 )
 
 // Subject は、提案の対象の植物と、その周りの情報である（要件19-1）。
@@ -32,6 +34,9 @@ type Subject struct {
 	Location  *domain.Location // 置き場所が未設定なら nil
 	Tasks     []domain.CareTask
 	Records   []domain.CareRecord // 最近の記録（新しい順）。スキップの理由を含む
+	// Forecast は、世帯の地点の保存済みの予報（今日から数日分。日付は日本時間）である。
+	// 世帯に地点がない・予報が保存されていなければ nil（weather-advice 要件4〜6）。
+	Forecast *domain.Forecast
 }
 
 // Context は、プロバイダに渡す情報である。

@@ -9,6 +9,7 @@ import (
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
 
+	"github.com/ch00z00/uchinokusa/server/internal/advisor"
 	"github.com/ch00z00/uchinokusa/server/internal/domain"
 )
 
@@ -57,12 +58,21 @@ type WeatherUpdate struct {
 type WeatherUpdater struct {
 	forecasts ForecastRepository
 	provider  WeatherProvider
+	advice    WeatherAdvice // nil なら、予報が変わっても助言を評価しない
 	now       func() time.Time
 	logger    *slog.Logger
 }
 
-func NewWeatherUpdater(forecasts ForecastRepository, provider WeatherProvider, now func() time.Time, logger *slog.Logger) *WeatherUpdater {
-	return &WeatherUpdater{forecasts: forecasts, provider: provider, now: now, logger: logger}
+// WeatherAdvice は、天気の助言の評価と撤回である（実装は SuggestionService）。エラーは返さず、実装が記録する。
+type WeatherAdvice interface {
+	// EvaluateHousehold は、世帯の植物を、きっかけで評価する。
+	EvaluateHousehold(ctx context.Context, householdID uuid.UUID, trigger advisor.Trigger)
+	// RetractWeatherAdvice は、世帯の天気の助言の未回答のものを撤回する。
+	RetractWeatherAdvice(ctx context.Context, householdID uuid.UUID)
+}
+
+func NewWeatherUpdater(forecasts ForecastRepository, provider WeatherProvider, advice WeatherAdvice, now func() time.Time, logger *slog.Logger) *WeatherUpdater {
+	return &WeatherUpdater{forecasts: forecasts, provider: provider, advice: advice, now: now, logger: logger}
 }
 
 // Today は、予報の日付での今日（日本時間）である。
@@ -98,12 +108,19 @@ func (u *WeatherUpdater) Update(ctx context.Context, points []domain.GridPoint) 
 		if saved.SameFrom(previous, today, changeDays) {
 			continue
 		}
-		if _, err := u.forecasts.NotifyChanged(ctx, f.Point); err != nil {
+		households, err := u.forecasts.NotifyChanged(ctx, f.Point)
+		if err != nil {
 			// 予報は保存できているので、失敗には数えない（アプリは次に開いたときに新しい予報を読む）
 			u.logger.ErrorContext(ctx, "notify weather change failed", slog.Any("point", f.Point), slog.Any("error", err))
 			continue
 		}
 		res.Changed++
+		if u.advice != nil {
+			// 天気の助言を新しい予報で作り直す。出さなくなった今日の助言は撤回される（weather-advice 要件7-8）
+			for _, id := range households {
+				u.advice.EvaluateHousehold(ctx, id, advisor.TriggerWeatherUpdated)
+			}
+		}
 	}
 	return res, nil
 }

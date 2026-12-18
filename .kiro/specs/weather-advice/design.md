@@ -383,6 +383,9 @@ type PlaceSummary struct {
   - `HouseholdService` は、作成・変更のあとで、天気の状態が `pending` の世帯だけを `Resolve` に渡す。前に問い合わせられず `pending` のままの世帯も、オーナーが名前を変えたときなどに引き直される。
   - 位置が決まった直後の予報の取得は 2.4 でつないだ（下の「位置が決まった直後の予報の取得」）。助言の評価と撤回は 4.1 でつなぐ。
 - **地域が変わったとき**：前の位置があれば消し、世帯の天気の助言の未回答のものを撤回する（`RetractProvider`、要件1-5）。
+  - 2026-12-18 の実装（タスク 4.1）：`Resolve` は、受け取った世帯に地点がなければ（地域が変わって消えた・そろわない・見つからない）、はじめに `WeatherAdvice.RetractWeatherAdvice` で撤回する。地点が決まったままの世帯（名前だけ変えた）では撤回しない。前の地点とは比べられないので（地域の保存で消える）、「いま地点がない」ことで決める
+  - 地点が決まったら、予報を取った（`FetchIfMissing`）あとに、世帯の植物を `weather_updated` で評価する（`EvaluateHousehold`）。その地点の予報がすでに保存されていて変わらなければ、予報の更新では評価されないため。予報を取ったときは予報の更新でも評価されるが、重複防止のキーで提案は増えない
+  - `ResolvePending`（ジョブ）でも、地点が決まった世帯を評価する（予報がまだない地点なら何も出ず、このあとの予報の更新で評価される）。pending の世帯の助言は地域を変えたときに撤回してあるので、ここでは撤回しない
 - **位置が決まった直後の予報の取得**（要件2-2、タスク 2.4）：`Resolve` で `active` を保存したら、その地点の予報を `PointForecasts.FetchIfMissing` で取る（打ち切りは5秒。失敗してもログに残すだけで、世帯の保存は成功のまま）。その地点に今日の予報がすでに保存されていれば（同じ地点のほかの世帯がある、地域を変えても同じ地点になった）、取りに行かない。
   - 2026-12-17 の実装で改めた点：はじめの案は「新しい位置が前と同じ地点なら省く」だったが、地域を保存するときに前の位置を消すので、前の位置とは比べられない。代わりに「今日の予報が保存済みなら省く」にした。前と同じ地点の場合も、ほかの世帯と同じ地点の場合も、これで問い合わせが増えない（要件2-5）。
 - **古い結果で上書きしない**：位置を書くときは、引き当てを始めたときの地域といまの地域が同じ場合だけ書く（`UPDATE ... WHERE region_prefecture = $ AND region_city = $`）。
@@ -411,11 +414,22 @@ func (u *WeatherUpdater) FetchIfMissing(ctx context.Context, p domain.GridPoint)
 // Today は、予報の日付での今日（日本時間）である。
 func (u *WeatherUpdater) Today() civil.Date
 ```
-- 4.1 で、`Changed` の地点の世帯の植物を `weather_updated` で評価する処理を、ここに足す（`NotifyChanged` が世帯の ID を返すのはそのため）。
+- `Changed` の地点の世帯（`NotifyChanged` が返す世帯の ID）の植物を、`weather_updated` で評価する（タスク 4.1。`WeatherAdvice.EvaluateHousehold`）。知らせるのに失敗した地点の世帯は評価しない（次の取得か日次の評価で作り直す）
+
+```go
+// WeatherAdvice は、天気の助言の評価と撤回である（実装は SuggestionService）。エラーは返さず、実装が記録する。
+// WeatherUpdater と HouseholdPlaceResolver が使う（nil なら、評価・撤回をしない）。
+type WeatherAdvice interface {
+    EvaluateHousehold(ctx context.Context, householdID uuid.UUID, trigger advisor.Trigger)
+    RetractWeatherAdvice(ctx context.Context, householdID uuid.UUID)
+}
+```
 
 #### SuggestionService の変更（`internal/app/suggestion.go`）
 - **撤回の範囲**：きっかけが `daily` または `weather_updated` のとき、プロバイダの、その植物への、有効期間が今日に始まる未回答の提案のうち、キーが今回返したものにないものを撤回する。きっかけが `task_due_changed` のときは、今までどおりタスクの範囲で撤回する。
-- **新しい問い合わせ**：`SuggestionRepository.RetractForPlant(ctx, householdID, providerID, plantID, validFrom, keep)`、`RetractProvider(ctx, householdID, providerID)`（世帯の位置が消えた・変わったときに使う）。
+- **新しい問い合わせ**：`SuggestionRepository.RetractForPlant(ctx, householdID, providerID, plantID, validFrom, keep)`、`RetractProvider(ctx, householdID, providerID)`（世帯の位置が消えた・変わったときに使う）、`ActivePlantIDs(ctx, householdID)`（世帯のアーカイブしていない植物、作った順）。
+- **新しい処理**（タスク 4.1）：`EvaluateHousehold(ctx, householdID, trigger)` は、世帯の植物を1つずつ `Evaluate` する（きっかけのプロバイダがなければ植物を読まない）。`RetractWeatherAdvice(ctx, householdID)` は、`weather_updated` をきっかけに持つプロバイダの提案を `RetractProvider` で撤回する（天気のプロバイダの ID をサービスに書かないため）。どちらもエラーは返さず記録する
+- **プロバイダに渡す予報**：`advisor.Subject.Forecast` に、世帯の地点の保存済みの予報（今日から数日分）をそのまま入れる。地点がない・予報がなければ nil。今日・明日を選ぶのはプロバイダ（`Forecast.Day(Context.Today)`）
 - 撤回した提案には、既存どおり `suggestion` の `updated` の変更通知を出す。
 
 #### TodayQuery の変更（`internal/app/today.go`）

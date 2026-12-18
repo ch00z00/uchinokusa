@@ -151,6 +151,31 @@ func (q *Queries) ListActivePlantIDs(ctx context.Context) ([]uuid.UUID, error) {
 	return items, nil
 }
 
+const listHouseholdActivePlantIDs = `-- name: ListHouseholdActivePlantIDs :many
+SELECT id FROM plants WHERE household_id = $1 AND archived_at IS NULL ORDER BY created_at, id
+`
+
+// 世帯の、アーカイブしていない植物（天気の助言の対象。作った順）
+func (q *Queries) ListHouseholdActivePlantIDs(ctx context.Context, householdID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listHouseholdActivePlantIDs, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlants = `-- name: ListPlants :many
 SELECT plants.id, plants.household_id, plants.name, plants.species_id, plants.species_free_text, plants.location_id, plants.acquired_on, plants.archived_at, plants.attributes, plants.created_at, plants.updated_at, plants.name_search, species.name_ja AS species_name,
   next_task.next_due_on, next_task.kind AS next_due_kind, next_task.custom_name AS next_due_custom_name

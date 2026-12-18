@@ -208,17 +208,18 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	taskRepo := postgres.NewCareTaskRepository(pool)
 	plantRepo := postgres.NewPlantRepository(pool)
 	householdRepo := postgres.NewHouseholdRepository(pool)
-	weather := newWeatherProvider(cfg, logger)
-	// 地点の予報の取得（ジョブと、世帯の位置が決まった直後）と、世帯の地域からの位置の引き当て
-	forecasts := app.NewWeatherUpdater(postgres.NewWeatherRepository(pool), weather, time.Now, logger)
-	places := app.NewHouseholdPlaceResolver(householdRepo, weather, forecasts, logger)
 	// 助言プロバイダ。新しいプロバイダは、ここに登録する（docs/decisions/0027）
 	advisors, err := advisor.NewRegistry(advisor.Repotting{})
 	if err != nil {
 		return err
 	}
-	hub := ws.NewHub(authz, logger)
 	suggestions := app.NewSuggestionService(postgres.NewSuggestionRepository(pool), advisors, authz, time.Now, logger)
+	weather := newWeatherProvider(cfg, logger)
+	// 地点の予報の取得（ジョブと、世帯の位置が決まった直後）と、世帯の地域からの位置の引き当て。
+	// 予報が変わった・地点が決まったら天気の助言を評価し、地点がなくなったら撤回する（weather-advice 要件1-5・7-8）
+	forecasts := app.NewWeatherUpdater(postgres.NewWeatherRepository(pool), weather, suggestions, time.Now, logger)
+	places := app.NewHouseholdPlaceResolver(householdRepo, weather, forecasts, suggestions, logger)
+	hub := ws.NewHub(authz, logger)
 	jobs, jobAuth, err := newJobs(ctx, cfg, pool, logger, advisors, suggestions, places, forecasts)
 	if err != nil {
 		return err

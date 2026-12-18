@@ -171,8 +171,8 @@ func TestHouseholdService_ResolvesPlaceFromRegion(t *testing.T) {
 	authz := app.NewAuthorizer(postgres.NewMembershipRepository(pool))
 	weatherRepo := postgres.NewWeatherRepository(pool)
 	provider := fakeweather.New(time.Now)
-	updater := app.NewWeatherUpdater(weatherRepo, provider, time.Now, discardLogger)
-	places := app.NewHouseholdPlaceResolver(repo, provider, updater, discardLogger)
+	updater := app.NewWeatherUpdater(weatherRepo, provider, nil, time.Now, discardLogger)
+	places := app.NewHouseholdPlaceResolver(repo, provider, updater, nil, discardLogger)
 	svc := app.NewHouseholdService(repo, authz, places)
 	alice := createUser(t, pool, "uid-alice")
 
@@ -257,7 +257,7 @@ func TestHouseholdPlaceResolver_DoesNotOverwriteWithStaleResult(t *testing.T) {
 		}
 	}}
 
-	got := app.NewHouseholdPlaceResolver(repo, provider, nil, discardLogger).Resolve(ctx, h)
+	got := app.NewHouseholdPlaceResolver(repo, provider, nil, nil, discardLogger).Resolve(ctx, h)
 	if got.WeatherStatus != domain.WeatherPending || got.WeatherPoint != nil {
 		t.Errorf("Resolve() = %+v, want pending", got)
 	}

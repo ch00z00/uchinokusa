@@ -46,8 +46,8 @@ func TestWeatherFetch_WithDatabase(t *testing.T) {
 	households := postgres.NewHouseholdRepository(pool)
 	weather := postgres.NewWeatherRepository(pool)
 	provider := &countingProvider{Provider: fakeweather.New(time.Now)}
-	updater := app.NewWeatherUpdater(weather, provider, time.Now, discardLogger)
-	resolver := app.NewHouseholdPlaceResolver(households, provider, updater, discardLogger)
+	updater := app.NewWeatherUpdater(weather, provider, nil, time.Now, discardLogger)
+	resolver := app.NewHouseholdPlaceResolver(households, provider, updater, nil, discardLogger)
 	fetch := job.NewWeatherFetch(resolver, weather, updater, discardLogger)
 	runner, err := job.NewRunner(postgres.NewJobLocker(pool, discardLogger), discardLogger, time.Now, fetch)
 	if err != nil {
@@ -155,13 +155,13 @@ func TestWeatherFetch_KeepsPreviousForecastWhenProviderFails(t *testing.T) {
 	if _, _, err := households.SetWeatherPlace(ctx, h.ID, setagaya, domain.WeatherActive, &tokyo); err != nil {
 		t.Fatal(err)
 	}
-	updater := app.NewWeatherUpdater(weather, failingForecasts{fakeweather.New(time.Now)}, time.Now, discardLogger)
+	updater := app.NewWeatherUpdater(weather, failingForecasts{fakeweather.New(time.Now)}, nil, time.Now, discardLogger)
 	before := testForecast(tokyo, updater.Today(), 3)
 	if _, _, err := weather.Replace(ctx, before); err != nil {
 		t.Fatal(err)
 	}
 
-	resolver := app.NewHouseholdPlaceResolver(households, fakeweather.New(time.Now), updater, discardLogger)
+	resolver := app.NewHouseholdPlaceResolver(households, fakeweather.New(time.Now), updater, nil, discardLogger)
 	res, err := job.NewWeatherFetch(resolver, weather, updater, discardLogger).Run(ctx)
 	if err != nil || res != (job.Result{Failed: 1}) {
 		t.Errorf("Run() = %+v, %v", res, err)
