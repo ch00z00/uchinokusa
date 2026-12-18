@@ -72,7 +72,9 @@
 
 ## Phase 2：天気の助言（2026-12-15 に仕様を承認、2026-12-16 に改訂）
 - 仕様：`.kiro/specs/weather-advice/`（requirements.md・design.md・tasks.md）。実装は `/kiro:spec-impl weather-advice <タスク番号>` で1タスクずつ進める
-- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3・2.4・3.1・3.2・4.1 が完了（2026-12-18）。次は 4.2（水やりの規則。値がないので、作り方をユーザーに相談してから）
+- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3・2.4・3.1・3.2・4.1・4.4 が完了（2026-12-19）。4.2（水やり）・4.3（日差し）と 4.4 の寒さの規則は、出典が見つかるまで保留（ユーザーと決めた。進捗には数えない）。次は 4.5（天気のプロバイダを登録する）
+  - 4.4 の作り：`internal/advisor/weather.go`（`advisor.Weather{Rules}`、ID `weather.v1`）。屋外の植物で、今日の最高気温が 35℃ を超えたら `heat_outdoor`、平均風速が 15 m/s 以上なら `wind_outdoor`（どちらも do・info、今日だけ有効）
+  - **アプリが用意する i18n のキー**（4.5 で登録すると届き始める）：`weather.heat_outdoor`（本文。`plantName`）・`weather.heat_outdoor.reason`（理由。`tempMax`・`threshold`、℃）、`weather.wind_outdoor`（本文。`plantName`）・`weather.wind_outdoor.reason`（理由。`windMax`・`threshold`、m/s）。タスクに結びつかない助言なので、5.1 で今日やること一覧の `plantAdvice` に入る
   - 4.1 の作り：きっかけ `advisor.TriggerWeatherUpdated`、`advisor.Subject.Forecast`（世帯の地点の保存済みの予報）。`SuggestionService` は、日次・天気の更新の評価で、その植物への今日の未回答の提案のうち返さなかったものを撤回する（`RetractForPlant`）。`EvaluateHousehold`・`RetractWeatherAdvice` を足し、`WeatherUpdater`（予報が変わった地点の世帯）と `HouseholdPlaceResolver`（地点が決まった・なくなった世帯）から `app.WeatherAdvice` として呼ぶ
   - **アプリへの影響**：天気の助言の撤回は、既存の `suggestion` の `updated` の変更通知で届く（状態が `expired` になり、一覧から消える）。天気のプロバイダはまだ登録していない（4.5）ので、今は天気の助言は作られない
   - 3.2 の作り：`internal/advisor/weather_rules.go`（`WeatherRules`・`Threshold`・`Source`・`Validate`・`DefaultWeatherRules`）。`serve` は起動時に `DefaultWeatherRules.Validate()` を呼び、誤りがあれば起動しない。値を足すときは、判断の記録を足し、`TestDefaultWeatherRules` の「出典のない規則は nil」の確認も直す
