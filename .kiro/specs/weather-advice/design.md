@@ -442,8 +442,12 @@ func (u *WeatherUpdater) Today() civil.Date
 | `sun_outdoor` | 屋外 | 種類の好む光が `low`、日差しの強さ ≥ しきい値 | do・info（日陰に移す） | なし |
 | `cold_outdoor` | 屋外 | 今日・明日の最低気温 ≤ 種類の最低温度 ＋ 余裕のしきい値 | do・info（室内に取り込む） | なし |
 | `cold_window` | 室内 | 窓際で、今日・明日の最低気温 ≤ 窓際の冷え込みのしきい値 | conditional（夜は窓際から離す） | なし |
-| `heat_outdoor` | 屋外 | 最高気温 ≥ 暑さのしきい値 | do・info（日陰に移す・水切れに注意） | なし |
-| `wind_outdoor` | 屋外 | 最大の瞬間風速 ≥ 風のしきい値 | do・info（風の当たらない場所へ） | なし |
+| `heat_outdoor` | 屋外 | 最高気温 > 暑さのしきい値 | do・info（日陰に移す・水切れに注意） | なし |
+| `wind_outdoor` | 屋外 | 最大の風速（平均風速） ≥ 風のしきい値 | do・info（風の当たらない場所へ） | なし |
+
+- **今使う規則**（タスク 3.1 の結果。`docs/decisions/0041`）：数値の出典が見つかったのは、`heat_outdoor`（35℃）と `wind_outdoor`（15 m/s）だけである。ほかの8つの規則は、しきい値を nil にして出さない。出典が見つかったら、判断の記録を足して値を入れる
+- **暑さは「>」**：出典の「35℃を超える」に合わせ、ほかの規則（「≥」）と違って、しきい値ちょうどでは出さない
+- **風は平均風速**：出典（気象庁の予報用語）が平均風速の区分なので、瞬間風速（`GustMaxMS`）ではなく、予報の最大の風速（`WindMaxMS`）と比べる
 
 - **出さない場合**：置き場所が未設定（要件4-5）、規則のしきい値または出典がない（要件8-2）、予報に必要な項目がない（判断1のトレードオフ）、種類の耐寒性がない（`cold_outdoor`、要件6-5）。
 - **外の雨と室内**：室内の植物には、外の降水を理由にした `avoid` を作らない（要件4-4）。
@@ -478,7 +482,7 @@ type WeatherRules struct {
     ColdMarginC         *Threshold // 種類の最低温度に近づいたとみなす余裕
     WindowColdC         *Threshold // 窓際が冷え込むとする外の最低気温
     HeatC               *Threshold // 屋外で暑さに注意する最高気温
-    WindGustMS          *Threshold // 屋外で風に注意する瞬間風速
+    WindMS              *Threshold // 屋外で風に注意する最大の風速（平均風速。0041）
 }
 
 // DefaultWeatherRules は、出典を調べて決めた値である。値ごとに出典を docs/decisions に残す。
