@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/postgres/pgtest"
+	"github.com/ch00z00/uchinokusa/server/internal/advisor"
 	"github.com/ch00z00/uchinokusa/server/internal/config"
 )
 
@@ -49,6 +50,25 @@ func TestRun_InvalidConfig(t *testing.T) {
 	err := run(context.Background(), []string{"serve"}, envFrom(map[string]string{}), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Errorf("run() error = %v, want config error about DATABASE_URL", err)
+	}
+}
+
+// 天気の助言の園芸の値に誤りがあれば、DB につなぐ前に起動をやめる（要件8-2）。
+// DefaultWeatherRules（パッケージの変数）を書き換えるので、並列にしない。
+func TestRun_ServeRejectsInvalidWeatherRules(t *testing.T) {
+	saved := advisor.DefaultWeatherRules
+	t.Cleanup(func() { advisor.DefaultWeatherRules = saved })
+	advisor.DefaultWeatherRules = advisor.WeatherRules{
+		HeatC: &advisor.Threshold{Value: 35, Unit: advisor.UnitCelsius, Note: "出典がない"},
+	}
+
+	env := envFrom(map[string]string{
+		"DATABASE_URL":    "postgres://127.0.0.1:1/unreachable",
+		"INVITE_BASE_URL": "https://example.com/invite",
+	})
+	err := run(context.Background(), []string{"serve"}, env, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "weather rules") || !strings.Contains(err.Error(), "heat_c: no source") {
+		t.Errorf("run(serve) error = %v, want a weather rules error about heat_c", err)
 	}
 }
 

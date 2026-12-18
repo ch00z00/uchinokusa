@@ -184,6 +184,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if cfg.InviteBaseURL == nil {
 		return errors.New("INVITE_BASE_URL is required to serve")
 	}
+	// 天気の助言の園芸の値に、出典のない値や単位の誤りがあれば起動しない（要件8-2、docs/decisions/0041）
+	if err := advisor.DefaultWeatherRules.Validate(); err != nil {
+		return fmt.Errorf("weather rules: %w", err)
+	}
 
 	pool, err := postgres.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
