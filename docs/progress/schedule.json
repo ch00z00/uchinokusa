@@ -41,7 +41,7 @@
       "gantt": "Phase 2 天気の助言",
       "start": "2026-12-21",
       "end": "2027-01-03",
-      "sources": [{ "roadmap": "docs/roadmap.md", "section": "Phase 2：天気の助言" }]
+      "sources": [{ "tasks": ".kiro/specs/weather-advice/tasks.md", "chapters": [1, 7], "exclude": ["4.2", "4.3"] }]
     },
     {
       "id": "p3",
