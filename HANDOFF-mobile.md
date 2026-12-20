@@ -232,6 +232,21 @@
 - アプリは、`WeatherCard` の型を一時的に広げて先に受けられるようにしてある（`src/components/WeatherCard.tsx` の TODO）。項目が届いたら拡張を消す
 - **対応済み（2026-12-17、e8f5088。バックエンド）**：`TodayWeather.humidityMean` を足した。アプリの型の拡張は消した
 
+### 7. 天気の助言の文言のキーと、理由の値の名前をそろえてほしい（2026-12-18）
+- アプリは 6.3 で、天気の助言を次の形で受けるように作った。違う形にするなら、ここに書いてほしい（アプリが合わせる）
+  - `providerId`：`weather.` で始まる（`weather.v1`）。スキップの理由の初期値「天気が悪い」は、これで見分ける
+  - `messageKey`：`weather.<規則のID>`（例：`weather.heat_outdoor`）。`reasonKey`：`weather.<規則のID>.reason`
+  - `reasonParams` の名前（数値。アプリが小数1桁までにして出す）
+    | 規則 | 値 |
+    |---|---|
+    | `heat_outdoor` | `tempMaxC`（予報の最高気温）、`thresholdC`（しきい値） |
+    | `wind_outdoor` | `windMaxMS`（予報の最大の風速）、`thresholdMS` |
+    | `rain_skip_watering` | `precipMm`、`thresholdMm` |
+    | `rain_maybe` | `precipProbability` |
+    | `humidity_check_soil` | `humidityMean` |
+  - 植物の名前は、`plantAdvice` の `plantName` を本文に入れる（`messageParams` には要らない）
+- 知らない規則や、値が欠けた理由は、一般的な文で出すので壊れない
+
 ## デザイン
 - 画面と部品の実装では、必ず `.kiro/steering/design.md` を読んで従う
 - 画面の一覧は `docs/design/screen-inventory.md`、色や文字などの値は `docs/design/foundations.md`

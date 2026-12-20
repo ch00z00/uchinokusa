@@ -15,6 +15,7 @@ import type { TodayItem } from '@/features/today/todayList';
 import { useCompletionFlow } from '@/features/today/useCompletionFlow';
 import { TodayItemMissing } from '@/features/today/TodayItemMissing';
 import { useOpenedTodayItem } from '@/features/today/useOpenedTodayItem';
+import { skipReasonFor } from '@/features/weather/weatherAdvice';
 import { toDayString } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
@@ -35,7 +36,8 @@ function SkipForm({ householdId, item }: { householdId: string; item: TodayItem 
   const tomorrowDate = new Date();
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrow = toDayString(tomorrowDate);
-  const [form, setForm] = useState(() => emptySkipForm(tomorrow));
+  // 天気の「今日は不要」の助言があるタスクなら、理由の初期値を「天気が悪い」にする（weather-advice 要件7-5）
+  const [form, setForm] = useState(() => ({ ...emptySkipForm(tomorrow), reason: skipReasonFor(item) }));
   const [errors, setErrors] = useState<Partial<Record<SkipField, SkipFieldError>>>({});
 
   const submit = async () => {

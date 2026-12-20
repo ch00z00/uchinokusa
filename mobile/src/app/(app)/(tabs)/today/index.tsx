@@ -13,6 +13,7 @@ import { Button } from '@/components/Button';
 import { CompleteButton } from '@/components/CompleteButton';
 import { EmptyState } from '@/components/EmptyState';
 import { HeaderTextButton } from '@/components/HeaderTextButton';
+import { SegmentTabs } from '@/components/SegmentTabs';
 import { SelectionCheck } from '@/components/SelectionCheck';
 import { TaskCard } from '@/components/TaskCard';
 import { WeatherCard } from '@/components/WeatherCard';
@@ -34,11 +35,14 @@ import {
 import { toggleSelection } from '@/features/today/batch';
 import { useCompletionFlow } from '@/features/today/useCompletionFlow';
 import { useToday, useTodayGrouping } from '@/features/today/useToday';
-import { formatDay } from '@/lib/formatDate';
+import { formatDay, formatMonthDay, formatWeekday } from '@/lib/formatDate';
+import { WeatherAdviceList } from '@/features/weather/WeatherAdviceList';
+import { showsWeatherHint } from '@/features/weather/weatherAdvice';
+import { WeatherHint } from '@/features/weather/WeatherHint';
 import { useTheme } from '@/theme';
 import { size, space } from '@/theme/tokens';
 
-// TODAY-01 今日やること（ホーム。要件9）。予定日が今日以前の未完了のタスクを、TaskCard で並べる。
+// TODAY-01 ホーム（今日やること。要件9。2026-12-18 に画面の名前を「今日」から「ホーム」に改めた）。予定日が今日以前の未完了のタスクを、TaskCard で並べる。
 // 表示の切り替え（予定日順・置き場所ごと・作業の種類ごと）は、ヘッダーの右の OS のメニュー（2026-11-23 に決定）
 export default function TodayScreen() {
   const { t } = useTranslation();
@@ -46,6 +50,11 @@ export default function TodayScreen() {
   const { state } = useSelectedHousehold();
   const householdId = state.status === 'selected' ? state.household.id : '';
   const canEdit = state.status === 'selected' && can(state.household.role, 'edit');
+  // 地域が足りず天気を使えないときの案内（オーナーだけ。weather-advice 要件1-8）
+  const weatherHint =
+    state.status === 'selected' && showsWeatherHint(state.household.weatherStatus, state.household.role)
+      ? (state.household.weatherStatus as 'region_incomplete' | 'place_not_found')
+      : undefined;
   const today = useToday(householdId);
   const [grouping, setGrouping] = useTodayGrouping();
   // 引っぱって取り直しているあいだだけ、スピナーを出す。シートを開いたときや完了のあとの裏の取り直し
@@ -104,6 +113,7 @@ export default function TodayScreen() {
           list={today.data}
           grouping={grouping}
           canEdit={canEdit}
+          weatherHint={weatherHint}
           refreshing={pulling}
           onRefresh={() => void pullToRefresh()}
           selection={selection}
@@ -120,6 +130,7 @@ function TodaySections({
   list,
   grouping,
   canEdit,
+  weatherHint,
   refreshing,
   onRefresh,
   selection,
@@ -130,6 +141,8 @@ function TodaySections({
   list: TodayList;
   grouping: TodayGrouping;
   canEdit: boolean;
+  /** 地域が足りないときの案内の状態。出さないなら undefined */
+  weatherHint?: 'region_incomplete' | 'place_not_found';
   refreshing: boolean;
   onRefresh: () => void;
   /** 選択モードで選んだタスク。null なら選択モードでない */
@@ -143,6 +156,13 @@ function TodaySections({
   const insets = useSafeAreaInsets();
   const { complete, completeMany, batchPending } = useCompletionFlow(householdId);
   const selecting = selection !== null;
+  // 「タスク」「提案」の切り替え（2026-12-20 にユーザーが指示。タスクと提案が混ざって見づらいため）
+  const [tab, setTab] = useState<'tasks' | 'suggestions'>('tasks');
+  const changeTab = (next: 'tasks' | 'suggestions') => {
+    // 提案に切り替えたら、まとめて完了の選択モードを終える
+    if (next !== 'tasks' && selecting) onSelectionChange(null);
+    setTab(next);
+  };
   // 下の「N件を完了」の位置（Toast・Snackbar と同じく、タブバーの上）
   const barBottom = insets.bottom + theme.space['2xl'] * 2;
 
@@ -163,13 +183,13 @@ function TodaySections({
     <>
       <SectionList
         contentInsetAdjustmentBehavior="automatic"
-        sections={list.items.length === 0 ? [] : sections}
+        sections={tab !== 'tasks' || list.items.length === 0 ? [] : sections}
         keyExtractor={(item) => item.task.id}
         // 選択モードでは、下の「N件を完了」に最後の項目が隠れないように、下に余白を足す
         contentContainerStyle={{
           padding: theme.space.lg,
-          // 「今日」の見出しのすぐ下に日付を出すので、上の余白は詰める（広すぎるとユーザーが指摘）
-          paddingTop: 0,
+          // ヘッダーのすぐ下に日付を出すので、上の余白は小さくする（広すぎるとユーザーが指摘）
+          paddingTop: theme.space.sm,
           gap: theme.space.md,
           paddingBottom: selecting ? barBottom + theme.size.tapMin + theme.space.lg : theme.space.lg,
         }}
@@ -183,13 +203,26 @@ function TodaySections({
           ) : null
         }
         ListHeaderComponent={
-          // 「今日」の下に、その日の日付（19.4。2026-11-28 にユーザーが決定）。長押しの説明は、ヘッダーの「ⓘ」から開く。
-          // 日付の下に、今日の天気（weather-advice 要件3。天気がなければ出さない。2026-12-16 にユーザーが決定）
+          // 先頭に、その日の日付を画面の見出しの大きさで、その下に曜日を本文の大きさで
+          // （19.4。2026-12-18 に「今日」の見出しをやめて日付を大きくし、12-20 に曜日を下の行に分けた）。
+          // 長押しの説明は、ヘッダーの「ⓘ」から開く。
+          // 日付の下に、今日の天気（weather-advice 要件3。天気がなければ出さない。2026-12-16 にユーザーが決定）。
+          // その下に「タスク」「提案」の切り替え。天気と地域の案内は、どちらのタブでも出す
           <View style={{ gap: theme.space.md }}>
-            <AppText variant="headline" color="secondary">
-              {formatDay(list.date)}
-            </AppText>
+            <View accessible accessibilityRole="header" accessibilityLabel={formatDay(list.date)}>
+              <AppText variant="largeTitle">{formatMonthDay(list.date)}</AppText>
+              <AppText color="secondary">{formatWeekday(list.date)}</AppText>
+            </View>
             {list.weather && <WeatherCard weather={list.weather} />}
+            {weatherHint && <WeatherHint householdId={householdId} status={weatherHint} />}
+            <SegmentTabs
+              tabs={[
+                { key: 'tasks', label: t('today.tabs.tasks'), count: list.items.length },
+                { key: 'suggestions', label: t('today.tabs.suggestions'), count: list.plantAdvice.length },
+              ]}
+              selected={tab}
+              onChange={changeTab}
+            />
           </View>
         }
         renderItem={({ item }) =>
@@ -208,7 +241,16 @@ function TodaySections({
             />
           )
         }
-        ListEmptyComponent={<TodayEmpty householdId={householdId} next={list.next} canEdit={canEdit} />}
+        ListEmptyComponent={
+          tab === 'tasks' ? (
+            <TodayEmpty householdId={householdId} next={list.next} canEdit={canEdit} />
+          ) : list.plantAdvice.length > 0 ? (
+            // タスクに結びつかない天気の提案（weather-advice 要件7-4）。タスクへの提案は、タスクのカードに出す
+            <WeatherAdviceList householdId={householdId} advice={list.plantAdvice} canEdit={canEdit} />
+          ) : (
+            <EmptyState title={t('today.noSuggestions.title')} message={t('today.noSuggestions.message')} />
+          )
+        }
       />
       {selecting && (
         <View

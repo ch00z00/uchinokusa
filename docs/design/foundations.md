@@ -88,6 +88,10 @@
 | `color/weather/bolt` | 雷雨の雷 | `#F5C518` | `#F5C518` | 6.5 / 8.8（雨の地に対して） |
 | `color/weather/temp-max` | 最高気温の文字（テラコッタ） | `#B84D28` | `#F59A70` | 5.0 / 7.5 |
 | `color/weather/temp-min` | 最低気温の文字（落ち着いた青） | `#426B91` | `#7DB4E3` | 5.5 / 7.3 |
+| `color/weather/card/clear` | 天気のカードの地（快晴・晴れ・晴れ時々くもり） | `#E6F2FB` | `#17283A` | 気温 4.5 / 7.0、`text/secondary` 5.5 |
+| `color/weather/card/cloudy` | 天気のカードの地（くもり・霧・知らない天気） | `#ECEEF0` | `#24282C` | 気温 4.4 / 6.9 |
+| `color/weather/card/rain` | 天気のカードの地（雨・雷雨） | `#E1E8EF` | `#1A2735` | 気温 4.1 / 7.0（大きな文字なので 3:1 で足りる） |
+| `color/weather/card/snow` | 天気のカードの地（雪） | `#ECF2F7` | `#212A33` | 気温 4.5 / 6.8 |
 
 - 天気の名前は文字でも出すので、アイコンは飾りとして扱う（太陽と水色の地は、明るさの比は低いが、色相の差で見分けられる）。
 - シンボル：雪は雪の結晶（`snowflake`。雲つきの雪は、雨・くもりと紛らわしいため）、雷雨は雷だけ（`bolt.fill`。雲つきの雷は、雷が小さく描かれるため）。円は 72pt（`icon/xl` + `space/lg` × 2）、シンボルは円の半分の 36pt（2026-12-17 にユーザーが指示。天気の名前の文字をなくし、アイコンで天気を伝えるため大きくした。88pt は大きすぎたので小さくした）。
@@ -143,6 +147,7 @@ HIG の文字スタイル（Dynamic Type の「標準」の大きさ）にそろ
 | `radius/sm` | 6 | バッジ、小さなボタン |
 | `radius/md` | 10 | 入力欄、ボタン |
 | `radius/lg` | 14 | カード |
+| `radius/xl` | 20 | ホームの先頭の天気のカード（ほかのカードと区別する。2026-12-20） |
 | `radius/full` | 999 | 丸いボタン、アバター |
 
 | トークン | 値 | 用途 |
@@ -251,14 +256,15 @@ SF Symbols（Regular）と並べて違和感がないようにする。
 | PlantSummary | 植物の詳細（PLANT-10）のタブの上の植物のまとめ。左に植物のアバター（直径 `icon/xl`＋`space/lg` の `accent/subtle` の円に、`leaf` を `icon/lg` の `accent`。写真がない MVP の代わり）、右に名前（`title3`、2行まで）と、「種類：…」「置き場所：…」「お迎え日：…」（`subheadline` の `text/secondary`、1行ずつ）（19.4 で追加。2026-11-29 にユーザーが決定） |
 | IntervalInput | 見出しは FormField と同じ。数の入力欄（FormField と同じ見た目、幅は固定、数字のキーボード、プレースホルダー「例：7」）＋単位の OS のセグメントの切り替え（日・週・か月）＋「ごと」を横に並べる（16.3a で追加） |
 | SeasonalIntervalEditor | 「季節ごとに変える」と説明（`footnote`）＋ OS のスイッチ（オンは `accent`）。オンにすると、春（3〜5月）・夏・秋・冬の IntervalInput を縦に並べる。基本の周期の欄より上に置き、オンのあいだは基本の周期の欄を隠す（16.3a で追加） |
-| HeaderTextButton | ヘッダーの右の文字のボタン（「追加」「編集」）。`headline` の `accent`、背景なし（iOS 26 のガラスの背景も消す）。世帯名（HouseholdSwitcher）とそろえる（16.2b で追加）。押せる領域は、ビューの枠そのものを高さ・幅とも `size.tapMin`（44pt）以上にする（`useHeaderHitArea`）。iOS のネイティブのヘッダーに埋め込んだビューは枠の外のタッチを受け付けず、`hitSlop` が効かないため。ヘッダーに置く自作の部品はすべてこれを使う（17.2c で、押しても反応しないことがある不具合を直した） |
+| HeaderTextButton | ヘッダーの右の文字のボタン（「追加」「編集」）。`headline` の `accent`、背景なし（iOS 26 のガラスの背景も消す）。（16.2b で追加。はじめは世帯名（HouseholdSwitcher）とそろえていたが、世帯名は 2026-12-18 に `text/primary` と下向きの山形のシンボルに改めた）。押せる領域は、ビューの枠そのものを高さ・幅とも `size.tapMin`（44pt）以上にする（`useHeaderHitArea`）。iOS のネイティブのヘッダーに埋め込んだビューは枠の外のタッチを受け付けず、`hitSlop` が効かないため。ヘッダーに置く自作の部品はすべてこれを使う（17.2c で、押しても反応しないことがある不具合を直した） |
 | HeaderIconButton | ヘッダーの右の、アクセントの色で塗った丸いアイコンのボタン（植物の一覧の「追加」の「＋」）。iOS 26 は OS のヘッダーのボタン（`variant: prominent`、`tintColor` に `accent`、SF Symbols）で描き、背景も OS に任せる。Android と iOS 26 より前は、直径 `icon/lg` の `accent` の円に `onAccent` のシンボル（`icon/sm`）。押せる領域は 44pt 以上（`useHeaderHitArea`）。読み上げは「追加」など動詞の名前（19.4 で追加。植物と「＋」を合わせたアイコンは標準にないので、「＋」にした）。形は2つ：`prominent`（既定。`accent` で塗った丸。「追加」などその画面の主な操作）と、標準の形（iOS 26 はガラスの丸に `accent` のアイコン、Android はアイコンだけ。「編集」の `pencil`）。アプリ全体の「編集」は文字のボタンではなく、鉛筆のアイコンのボタンにする（2026-11-28 にユーザーが決定） |
 | ChoiceField / ChoiceSheet | 決まった選択肢から1つを選ぶ欄。見出しは FormField と同じ、欄は ListRow（今の値を題名に、進む印つき）を角丸 `radius/md` で切り抜く。押すと OS のシート（モーダル）で、選択肢を ListRow の一覧（選択中の印つき）で出す。都道府県と置き場所の環境の項目で使う（16.1 で追加）。シートの最後に操作の項目（「＋ 新しい置き場所」）を置ける（16.2b で追加） |
 | Toast | 操作の結果（「保存しました」など）を、タブバーの上に3秒だけ出す。地 `text/primary`・文字 `bg/base`（反転して画面の内容と区別する）、`callout`、角丸 `radius/md`、内側 左右 `space/lg`・上下 `space/md`。押す操作はなく、画面の読み上げにも伝える。取り消しのボタンつきは TODAY-02 のスナックバー（15.2 で追加） |
 | Snackbar | 取り消しのボタンつきの知らせ（TODAY-02）。Toast と同じ地・文字・位置で、右に「取り消す」（`headline`、`accent/subtle` の文字）。5秒で消える。連続したときは最後の1件だけを出す（17.2a で追加） |
 | CompleteButton | 完了の丸いボタン（TaskCard の右）。36pt の円（押せる領域は周りの余白で 44pt 以上）、`accent` の枠（`borderWidth/thick`）と、中にチェックのシンボル（`icon/md`、`accent`）。押している間は地を `accent/subtle` にする（17.2a で追加） |
 | SelectionCheck | 選択モードの、選んだかの印（TaskCard の右）。24pt の円。選んでいれば地 `accent` に白（`on-accent`）のチェック、選んでいなければ `text/tertiary` の枠（`borderWidth/thick`）。読み上げはカードの選択の状態で伝える（17.2c で追加） |
-| WeatherCard | 背景 `bg/surface`、角丸 `radius/lg`、枠 `border/subtle`、左右の内側 `space/lg`。上下2段。上段：左に天気の円（72pt、地とシンボルは 1.5 の天気の色）、右に最高気温（40pt Bold、`weather/temp-max`）「/」（`text/tertiary`）最低気温（26pt Semibold、`weather/temp-min`）。気温は文字の段より大きい、このカードだけの大きさ、気温の右に縦に並べて右端にそろえ、傘のアイコンと降水確率・「湿度」の見出し（`subheadline`、`text/secondary`）と値（17pt Medium。降水確率は `text/secondary`、湿度の値は `text/primary`）。円と気温の間・気温と降水確率の間は `space/lg`（幅が足りなければ、降水確率と湿度は気温の下に回り込む）。数字は等幅（tabular-nums）。天気の名前の文字は出さない（読み上げには含める）。下段：`border/subtle` の区切り線（上 `space/lg`、下 `space/sm`）の下に、左に地名（`footnote`、`text/secondary`）、右に帰属のリンク（`caption`、`text/tertiary`）（weather-advice 6.2。2026-12-17 にユーザーの仕様で改めた） |
+| SegmentTabs | 画面の中の切り替え（ホームの「タスク」「提案」）。タブは `headline`（選んだタブは `text/primary`、ほかは `text/secondary`）、押せる高さ 44pt。タブは横いっぱいに同じ幅で並べ、名前とチップを中央に置く（2026-12-20 にユーザーが指示）。選んだタブに、タブの幅いっぱいの `accent` の下線（`borderWidth/thick`）、全体の下に `border/subtle` の線。件数のチップ（1件以上のとき）：`footnote` Bold・等幅、角丸 `radius/full`、選んだタブは `accent` の地に `on-accent`、ほかは `accent/subtle` の地に `accent`。読み上げはタブとして「タスク、8件」と伝える。OS のセグメントは件数のチップを出せないので自作した（2026-12-20 にユーザーが選んだ） |
+| WeatherCard | 背景は天気ごとの `weather/card/*`（快晴・晴れ時々くもりは `clear`、くもりは `cloudy`、雨・雷雨は `rain`、雪は `snow`）、枠なし、角丸 `radius/xl`（ホームの先頭にいつもあるカードなので、ほかのカードと区別する。2026-12-20）、左右の内側 `space/lg`。天気の円に `bg/surface` の縁（`borderWidth/thick`）。上下2段。上段：左に天気の円（72pt、地とシンボルは 1.5 の天気の色）、右に最高気温（40pt Bold、`weather/temp-max`）「/」（`text/tertiary`）最低気温（26pt Semibold、`weather/temp-min`）。気温は文字の段より大きい、このカードだけの大きさ、気温の右に縦に並べて右端にそろえ、傘のアイコンと降水確率・「湿度」の見出し（`subheadline`、`text/secondary`）と値（17pt Medium。降水確率と湿度の値はどちらも `text/primary`。2026-12-18 にユーザーが指示で、行の右端もそろえる）。円と気温の間・気温と降水確率の間は `space/lg`（幅が足りなければ、降水確率と湿度は気温の下に回り込む）。数字は等幅（tabular-nums）。天気の名前の文字は出さない（読み上げには含める）。下段：`bg/surface` の区切り線（上 `space/lg`、下 `space/sm`）の下に、左に地名（`footnote`、`text/secondary`）、右に帰属のリンク（`caption`、`text/secondary`）（weather-advice 6.2。2026-12-17 にユーザーの仕様で改めた） |
 | QRCodeView | 模様 `qr/foreground`、地 `qr/background`、周りに `space/lg` の余白（読み取りに必要な余白を兼ねる）、角丸 `radius/lg`。大きさは画面の幅に合わせ、最大 240pt（15.2 で追加） |
 | QRScanner | カメラの映像を画面全体に出し、OS のカメラの許可のダイアログを使う。許可がないときは、説明と「カメラを使う」、拒否されたあとは「設定を開く」のボタンを出す（15.2 で追加） |
 

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
 import '@/i18n';
@@ -12,10 +12,15 @@ import type { TodayItem, TodayList } from '@/features/today/todayList';
 let mockRole: Role = 'editor';
 let mockToday: TodayList;
 let mockPlantCount = 1;
+let mockWeatherStatus = 'active';
+const mockDismiss = jest.fn();
 
 jest.mock('@/features/household/SelectedHouseholdProvider', () => ({
   useSelectedHousehold: () => ({
-    state: { status: 'selected', household: { id: 'H1', name: '自宅', role: mockRole } },
+    state: {
+      status: 'selected',
+      household: { id: 'H1', name: '自宅', role: mockRole, weatherStatus: mockWeatherStatus },
+    },
   }),
 }));
 jest.mock('@/features/today/useToday', () => ({
@@ -25,6 +30,16 @@ jest.mock('@/features/today/useToday', () => ({
 jest.mock('@/features/today/useCompletionFlow', () => ({
   useCompletionFlow: () => ({ complete: jest.fn(), completeMany: jest.fn(), batchPending: false }),
 }));
+jest.mock('@/features/suggestion/useSuggestions', () => ({
+  useDismissSuggestion: () => ({ mutateAsync: mockDismiss, isPending: false }),
+}));
+jest.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: jest.fn() }),
+}));
+jest.mock('@/components/Toast', () => ({ useToast: () => ({ show: jest.fn() }) }));
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('@/features/plant/usePlants', () => ({
   usePlants: () => ({ data: Array.from({ length: mockPlantCount }, (_, i) => ({ id: `P${i}` })) }),
 }));
@@ -82,6 +97,8 @@ beforeEach(() => {
   mockRole = 'editor';
   mockToday = withTasks;
   mockPlantCount = 1;
+  mockWeatherStatus = 'active';
+  mockDismiss.mockReset();
 });
 
 describe('今日やること（TODAY-01）の、ロールによる操作の出し分け', () => {
@@ -169,5 +186,83 @@ describe('今日やること（TODAY-01）の、今日の天気（weather-advice
     await render(<TodayScreen />);
     expect(screen.getByLabelText(/^今日の天気、快晴/)).toBeOnTheScreen();
     expect(screen.getByText('今日のお手入れはありません')).toBeOnTheScreen();
+  });
+});
+
+describe('ホーム（TODAY-01）の、天気にあわせた提案（weather-advice 要件7-4・1-8）', () => {
+  const heat = {
+    plantId: 'P9',
+    plantName: 'オリーブ',
+    suggestion: {
+      id: 'S1',
+      plantId: 'P9',
+      providerId: 'weather.v1',
+      kind: 'do' as const,
+      action: 'info' as const,
+      messageKey: 'weather.heat_outdoor',
+      messageParams: {},
+      reasonKey: 'weather.heat_outdoor.reason',
+      reasonParams: { tempMaxC: 36, thresholdC: 35 },
+      validFrom: '2026-12-08',
+      status: 'pending' as const,
+    },
+  };
+
+  it('タブに件数を出し、最初はタスクだけを出す（提案は「提案」のタブに分ける）', async () => {
+    mockToday = { ...withTasks, plantAdvice: [heat] };
+    await render(<TodayScreen />);
+    expect(screen.getByRole('tab', { name: 'タスク、2件' })).toBeOnTheScreen();
+    expect(screen.getByRole('tab', { name: '提案、1件' })).toBeOnTheScreen();
+    expect(screen.getByText('モンステラ')).toBeOnTheScreen();
+    expect(screen.queryByText('オリーブを日陰に移しましょう')).toBeNull();
+  });
+
+  it('「提案」のタブで、タスクに結びつかない提案を植物の名前と理由つきで出し、編集者は見送れる', async () => {
+    mockToday = { ...withTasks, plantAdvice: [heat] };
+    await render(<TodayScreen />);
+    await fireEvent.press(screen.getByRole('tab', { name: '提案、1件' }));
+    expect(screen.queryByText('モンステラ')).toBeNull();
+    expect(screen.getByText('オリーブを日陰に移しましょう')).toBeOnTheScreen();
+    expect(screen.getByText(/今日の最高気温は36℃の予報です/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('見送る'));
+    expect(mockDismiss).toHaveBeenCalledWith('S1');
+  });
+
+  it('閲覧者には、提案は見えるが見送るボタンは出ない', async () => {
+    mockRole = 'viewer';
+    mockToday = { ...withTasks, plantAdvice: [heat] };
+    await render(<TodayScreen />);
+    await fireEvent.press(screen.getByRole('tab', { name: '提案、1件' }));
+    expect(screen.getByText('オリーブを日陰に移しましょう')).toBeOnTheScreen();
+    expect(screen.queryByText('見送る')).toBeNull();
+  });
+
+  it('提案がなければ、「提案」のタブに、ないことを出す', async () => {
+    await render(<TodayScreen />);
+    await fireEvent.press(screen.getByRole('tab', { name: '提案、0件' }));
+    expect(screen.getByText('今日の提案はありません')).toBeOnTheScreen();
+  });
+
+  it('市区町村が未設定なら、オーナーに案内を出し、閉じると消える', async () => {
+    mockRole = 'owner';
+    mockWeatherStatus = 'region_incomplete';
+    await render(<TodayScreen />);
+    expect(await screen.findByText('市区町村を入れると、天気にあわせた提案が出ます')).toBeOnTheScreen();
+    expect(screen.getByText('地域を入れる')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('案内を閉じる'));
+    expect(screen.queryByText('市区町村を入れると、天気にあわせた提案が出ます')).toBeNull();
+  });
+
+  it('地域の天気が見つからなければ、直すように案内する', async () => {
+    mockRole = 'owner';
+    mockWeatherStatus = 'place_not_found';
+    await render(<TodayScreen />);
+    expect(await screen.findByText('地域を直す')).toBeOnTheScreen();
+  });
+
+  it('編集者には、地域が足りなくても案内を出さない（地域を直せるのはオーナーだけ）', async () => {
+    mockWeatherStatus = 'region_incomplete';
+    await render(<TodayScreen />);
+    expect(screen.queryByText('地域を入れる')).toBeNull();
   });
 });

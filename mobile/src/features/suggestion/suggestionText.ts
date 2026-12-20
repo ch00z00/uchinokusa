@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import type { components } from '@/api/schema';
+import { isWeatherSuggestion, weatherAdviceText } from '@/features/weather/weatherAdvice';
 import { formatDay } from '@/lib/formatDate';
 
 export type Suggestion = components['schemas']['Suggestion'];
@@ -73,6 +74,11 @@ export function todaySuggestionText(suggestion: Suggestion, t: TFunction): strin
   if (suggestion.messageKey === 'repotting.avoid') {
     const { message, reason } = repottingAvoidText(suggestion, t);
     return `${message}。${reason}`;
+  }
+  // 天気の助言（weather-advice 要件7-2・7-3）。知っている規則なら、本文と、予報の値を入れた理由を出す
+  if (isWeatherSuggestion(suggestion)) {
+    const { message, reason, known } = weatherAdviceText(suggestion, t);
+    if (known) return `${message}。${reason}`;
   }
   if (suggestion.kind === 'conditional' && suggestion.conditionText) {
     return t('suggestion.today.conditional', { condition: suggestion.conditionText });

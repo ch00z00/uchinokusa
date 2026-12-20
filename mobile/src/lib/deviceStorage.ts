@@ -12,6 +12,9 @@ export const storageKeys = {
   /** 今日やることの表示（予定日順・置き場所ごと・作業の種類ごと。要件9-5） */
   todayGrouping: `${prefix}todayGrouping`,
   /** 今日の一覧のカードの長押しのメニューを、一度使ったか（使うまで知らせを出す） */
+  /** 地域が足りないときの天気の案内を閉じたか（世帯と状態ごと。weather-advice 要件1-8） */
+  weatherHintDismissed: (householdId: string, status: string) =>
+    `${prefix}weatherHintDismissed:${householdId}:${status}`,
 } as const;
 
 export async function getDeviceId(): Promise<string | null> {
@@ -36,6 +39,14 @@ export async function getTodayGrouping(): Promise<string | null> {
 
 export async function setTodayGrouping(value: string): Promise<void> {
   await AsyncStorage.setItem(storageKeys.todayGrouping, value);
+}
+
+export async function isWeatherHintDismissed(householdId: string, status: string): Promise<boolean> {
+  return (await AsyncStorage.getItem(storageKeys.weatherHintDismissed(householdId, status))) === '1';
+}
+
+export async function dismissWeatherHint(householdId: string, status: string): Promise<void> {
+  await AsyncStorage.setItem(storageKeys.weatherHintDismissed(householdId, status), '1');
 }
 
 /** アプリが保存した値を、すべて消す（サインアウトのとき） */
