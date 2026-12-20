@@ -73,6 +73,7 @@
 ## Phase 2：天気の助言（2026-12-15 に仕様を承認、2026-12-16 に改訂）
 - 仕様：`.kiro/specs/weather-advice/`（requirements.md・design.md・tasks.md）。実装は `/kiro:spec-impl weather-advice <タスク番号>` で1タスクずつ進める
 - **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3・2.4・3.1・3.2・4.1・4.4・4.5・5.1・5.2 が完了（2026-12-20）。4.2（水やり）・4.3（日差し）と 4.4 の寒さの規則は、出典が見つかるまで保留（ユーザーと決めた。進捗には数えない）。weather-advice のバックエンドのタスク（1〜5）は、保留を除いてすべて終わった。7.1（通しの E2E）はアプリ担当
+  - **アプリへの連絡（7.1、2026-12-20）**：偽物の天気の提供元に「あつい市」を足した（上の「E2E 用の偽物の天気の提供元」）。7.1 の助言の確認は、世帯の市区町村を「あつい市」にし、屋外の置き場所に植物を置いて行う。天気を理由にしたスキップは、雨の規則（4.2）が保留のため 7.1 から外した（tasks.md の 7.1 に書いた）
   - 5.2 の作り：性能のテスト（`server/perf/api_test.go` の `addWeather`）に、予報と2年分の天気の助言を加えた。提案の表を丸ごと読んでいたので、未回答の提案の部分インデックス（`db/migrations/00009_suggestions_pending_index.sql`）を足した。今日やること一覧の p95 は約8ms（目標 300ms）
   - 5.1 の作り：`GET /households/{hid}/today` が `weather`（今日の天気）と `plantAdvice`（タスクに結びつかない助言）を返す。`app.TodayService.addWeather`、`postgres.TodayRepository.Weather`・`PlantAdvice`（`db/queries/today.sql` の `GetTodayWeather`・`ListPlantAdvice`）。古いかどうかは `domain.ForecastStale`（取得から12時間を過ぎたら古い）
   - **アプリへの影響（5.1）**：今日やること一覧の応答に、`weather` と `plantAdvice` の中身が入るようになった（これまでは、`weather` なし・`plantAdvice` は常に空）。今日やることがない日（`items` が空で `next` がある日）にも入る。`plantAdvice` には、タスクを作る提案（`create_task`）とアーカイブした植物への提案は入らない（API 定義の説明に書いた。`mobile/src/api/schema.d.ts` は生成し直し済みで、型は変わっていない）
@@ -108,7 +109,7 @@
   - 位置が決まった直後の通知の順番：まず `household` の変更（天気の状態が `active` になった）が届き、その地点の予報を新しく取ったときは、続けて `weather` が届く。同じ地点の予報がすでにあるとき（近くにほかの世帯がある、地域を変えても同じ地点になった）は `weather` は届かないので、**`household` の変更で `weatherStatus` が `active` に変わったら、今日やること一覧も取り直してほしい**
   - `expo-location` は要らなくなった（アプリは端末の位置を読まない）
   - **今日の天気に平均の湿度を足した**（2026-12-17、アプリ担当からの依頼。`api/openapi.yaml` と `mobile/src/api/schema.d.ts` を更新済み）：`TodayWeather.humidityMean`（任意。その日の平均の相対湿度、%、0〜100 の整数。わからなければ項目がない）。アプリで一時的に広げた型は消してよい。**外の湿度の予報で、室内の湿度ではない**ので、表示の文言は「湿度」だけにせず、外の天気の一部とわかる形にしてほしい（植物の置き場所の湿度と取り違えないように）。要件3-1・設計・タスク 5.1 も直した。サーバーが今日の天気（この項目を含む）を返すのは 5.1 から
-  - **E2E 用の偽物の天気の提供元**（2026-12-17、タスク 2.2 で用意）：サーバーを `WEATHER_PROVIDER=fake` で起動すると、外部の API を呼ばずに、そろった地域に東京の位置と、穏やかな晴れの決まった予報を返す。市区町村を「みつからない市」にすると `place_not_found`、「つながらない市」にすると `pending` のままになる。2.3（2026-12-17）でサーバーにつないだので、**`mobile/e2e/run.sh` の環境変数に `WEATHER_PROVIDER=fake` を足してほしい**（アプリ担当のファイルなので、こちらでは触らない）
+  - **E2E 用の偽物の天気の提供元**（2026-12-17、タスク 2.2 で用意）：サーバーを `WEATHER_PROVIDER=fake` で起動すると、外部の API を呼ばずに、そろった地域に東京の位置と、穏やかな晴れの決まった予報を返す。市区町村を「みつからない市」にすると `place_not_found`、「つながらない市」にすると `pending` のままになる。**「あつい市」にすると、別の地点（`fakeweather.HotPoint`）になり、最高気温 36℃ の暑い晴れの予報を返す**（2026-12-20。屋外の置き場所の植物に暑さの助言 `weather.heat_outdoor` が出る。ふつうの市区町村に戻すと助言は撤回される。`postgres/weather_advice_test.go` の `TestWeatherAdvice_FakeHotCity` で確かめている）。2.3（2026-12-17）でサーバーにつないだので、**`mobile/e2e/run.sh` の環境変数に `WEATHER_PROVIDER=fake` を足してほしい**（アプリ担当のファイルなので、こちらでは触らない）
 - 決めたこと：
   - 天気の提供元は Open-Meteo（docs/decisions/0039）。海外に広げるときは Google の Weather API なども比べて見直す
   - 天気の地点は世帯の地域から決める（0040）。地域を変えられるのは、MVP どおりオーナーだけ

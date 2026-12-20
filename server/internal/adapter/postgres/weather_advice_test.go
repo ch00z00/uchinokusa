@@ -214,3 +214,65 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 		t.Errorf("notification_outbox = %d rows, want none for the weather advice", queued)
 	}
 }
+
+// 偽物の天気の提供元（WEATHER_PROVIDER=fake）で、市区町村を「あつい市」にすると、屋外の植物に暑さの助言が出る。
+// 別の市区町村に変えると、助言は撤回される（weather-advice タスク 7.1 の E2E の前提）。
+func TestWeatherAdvice_FakeHotCity(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool := pgtest.New(t)
+	households := postgres.NewHouseholdRepository(pool)
+	authz := app.NewAuthorizer(postgres.NewMembershipRepository(pool))
+	registry, err := advisor.NewRegistry(advisor.Repotting{}, advisor.Weather{Rules: advisor.DefaultWeatherRules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	suggestions := app.NewSuggestionService(postgres.NewSuggestionRepository(pool), registry, authz, time.Now, discardLogger)
+	provider := fakeweather.New(time.Now)
+	updater := app.NewWeatherUpdater(postgres.NewWeatherRepository(pool), provider, suggestions, time.Now, discardLogger)
+	svc := app.NewHouseholdService(households, authz, app.NewHouseholdPlaceResolver(households, provider, updater, suggestions, discardLogger))
+	today := app.NewTodayService(postgres.NewTodayRepository(pool), authz, time.Now)
+	alice := createUser(t, pool, "uid-alice")
+
+	h, err := svc.Create(ctx, alice, "自宅", ptrTo("東京都"), ptrTo("世田谷区"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loc uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO locations (household_id, name, is_indoor) VALUES ($1, 'ベランダ', false) RETURNING id`, h.ID).Scan(&loc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO plants (household_id, name, location_id) VALUES ($1, 'ローズマリー', $2)`, h.ID, loc); err != nil {
+		t.Fatal(err)
+	}
+	list := func() domain.TodayList {
+		t.Helper()
+		got, err := today.List(ctx, alice, h.ID, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	// ふつうの市区町村は穏やかな晴れで、天気は出るが、助言は出ない
+	suggestions.EvaluateHousehold(ctx, h.ID, advisor.TriggerDaily)
+	if got := list(); got.Weather == nil || len(got.PlantAdvice) != 0 {
+		t.Fatalf("mild city: weather = %+v, plantAdvice = %+v", got.Weather, got.PlantAdvice)
+	}
+	// あつい市にすると、暑い日の予報になり、屋外の植物に暑さの助言が出る
+	if _, err := svc.Update(ctx, alice, h.ID, nil, ptrTo("沖縄県"), ptrTo(fakeweather.HotCity)); err != nil {
+		t.Fatal(err)
+	}
+	got := list()
+	if got.Weather == nil || got.Weather.Label != "沖縄県 "+fakeweather.HotCity || *got.Weather.Day.TempMaxC != fakeweather.HotMaxC ||
+		len(got.PlantAdvice) != 1 || got.PlantAdvice[0].Suggestion.MessageKey != "weather.heat_outdoor" {
+		t.Fatalf("hot city: weather = %+v, plantAdvice = %+v", got.Weather, got.PlantAdvice)
+	}
+	// ふつうの市区町村に戻すと、助言は撤回される
+	if _, err := svc.Update(ctx, alice, h.ID, nil, ptrTo("東京都"), ptrTo("世田谷区")); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(); got.Weather == nil || len(got.PlantAdvice) != 0 {
+		t.Fatalf("back to the mild city: weather = %+v, plantAdvice = %+v", got.Weather, got.PlantAdvice)
+	}
+}
