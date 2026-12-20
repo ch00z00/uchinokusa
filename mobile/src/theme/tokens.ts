@@ -49,6 +49,8 @@ const light = {
     bolt: '#F5C518',
     tempMax: '#B84D28',
     tempMin: '#426B91',
+    // カードの地（ホームの先頭にいつもあるカードなので、ほかのカードと地の色で区別する。2026-12-20 にユーザーが指示）
+    card: { clear: '#E6F2FB', cloudy: '#ECEEF0', rain: '#E1E8EF', snow: '#ECF2F7' },
   },
   // QR コードは、ダークでもライトと同じ値（明るい地に暗い模様。反転した QR を読めないカメラがある）
   qr: {
@@ -104,6 +106,7 @@ const dark: typeof light = {
     bolt: '#F5C518',
     tempMax: '#F59A70',
     tempMin: '#7DB4E3',
+    card: { clear: '#17283A', cloudy: '#24282C', rain: '#1A2735', snow: '#212A33' },
   },
   qr: light.qr,
 };
@@ -153,6 +156,8 @@ export const radius = {
   sm: 6,
   md: 10,
   lg: 14,
+  /** ホームの先頭の天気のカード（ほかのカードより大きく丸めて区別する） */
+  xl: 20,
   full: 999,
 } as const;
 

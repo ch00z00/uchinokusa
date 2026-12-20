@@ -23,23 +23,26 @@ const fallbackSymbol = { ios: 'thermometer.medium', android: 'thermostat' };
  * 配色ごとの、円の地とシンボルの部分ごとの色（foundations.md の 1.5）。
  * 色の順は SF Symbols の palette の層の順（1つ目が雲、2つ目が太陽・雨。雪は結晶だけ、雷雨は雷だけ）
  */
-function paletteColors(palette: WeatherPalette | undefined, theme: Theme): { bg: string; colors: string[] } {
+function paletteColors(
+  palette: WeatherPalette | undefined,
+  theme: Theme,
+): { bg: string; colors: string[]; card: string } {
   const w = theme.color.weather;
   switch (palette) {
     case 'clear':
-      return { bg: w.clear.bg, colors: [w.sun] };
+      return { bg: w.clear.bg, colors: [w.sun], card: w.card.clear };
     case 'partlyCloudy':
-      return { bg: w.clear.bg, colors: [w.cloud, w.sun] };
+      return { bg: w.clear.bg, colors: [w.cloud, w.sun], card: w.card.clear };
     case 'cloudy':
-      return { bg: w.cloudy.bg, colors: [w.cloud] };
+      return { bg: w.cloudy.bg, colors: [w.cloud], card: w.card.cloudy };
     case 'rain':
-      return { bg: w.rain.bg, colors: [w.rain.cloud, w.rain.drop] };
+      return { bg: w.rain.bg, colors: [w.rain.cloud, w.rain.drop], card: w.card.rain };
     case 'snow':
-      return { bg: w.snow.bg, colors: [w.snow.flake] };
+      return { bg: w.snow.bg, colors: [w.snow.flake], card: w.card.snow };
     case 'thunder':
-      return { bg: w.rain.bg, colors: [w.bolt] };
+      return { bg: w.rain.bg, colors: [w.bolt], card: w.card.rain };
     default:
-      return { bg: theme.color.accent.subtle, colors: [theme.color.accent.default] };
+      return { bg: theme.color.accent.subtle, colors: [theme.color.accent.default], card: w.card.cloudy };
   }
 }
 
@@ -58,7 +61,7 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
   const theme = useTheme();
   const condition = weatherCondition(weather.weatherCode);
   const conditionText = condition ? t(`weather.condition.${condition.key}`) : undefined;
-  const { bg, colors } = paletteColors(condition?.palette, theme);
+  const { bg, colors, card } = paletteColors(condition?.palette, theme);
   const max = weather.tempMaxC === undefined ? undefined : Math.round(weather.tempMaxC);
   const min = weather.tempMinC === undefined ? undefined : Math.round(weather.tempMinC);
   const precip = weather.precipProbability;
@@ -84,15 +87,16 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
   const metric = { fontWeight: '500' as const, ...tabular };
 
   return (
+    // ホームの先頭にいつもあるカードなので、ほかのカード（`bg/surface` に枠）と区別する：
+    // 地を天気ごとの淡い色（`weather/card/*`）にし、枠をなくして、角を大きく丸める（2026-12-20 にユーザーが指示）
     <View
+      testID="weather-card"
       style={{
         paddingHorizontal: theme.space.lg,
         paddingTop: theme.space.lg,
         paddingBottom: theme.space.md,
-        borderRadius: theme.radius.lg,
-        backgroundColor: theme.color.bg.surface,
-        borderWidth: theme.borderWidth.hairline,
-        borderColor: theme.color.border.subtle,
+        borderRadius: theme.radius.xl,
+        backgroundColor: card,
       }}
     >
       {/* 上段：天気 */}
@@ -107,6 +111,9 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
             height: circle,
             borderRadius: theme.radius.full,
             backgroundColor: bg,
+            // 淡い地の上で円が埋もれないよう、地の明るい色の縁を付ける
+            borderWidth: theme.borderWidth.thick,
+            borderColor: theme.color.bg.surface,
             alignItems: 'center',
             justifyContent: 'center',
           }}
@@ -127,8 +134,8 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space.lg }}>
             <Temperature max={max} min={min} />
             {(precip !== undefined || humidity !== undefined) && (
-              // 右端にそろえる（2026-12-17 にユーザーが指示）
-              <View style={{ gap: theme.space.xs, marginLeft: 'auto' }}>
+              // カードの右端に置き、行の右端もそろえる（2026-12-17・12-18 にユーザーが指示）
+              <View style={{ gap: theme.space.xs, marginLeft: 'auto', alignItems: 'flex-end' }}>
                 {precip !== undefined && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
                     <SymbolView
@@ -137,9 +144,8 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
                       tintColor={theme.color.text.secondary}
                       style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
                     />
-                    <AppText color="secondary" style={metric}>
-                      {t('weather.card.precip', { value: precip })}
-                    </AppText>
+                    {/* 降水確率と湿度の値は、同じ文字色にそろえる（2026-12-18 にユーザーが指示） */}
+                    <AppText style={metric}>{t('weather.card.precip', { value: precip })}</AppText>
                   </View>
                 )}
                 {humidity !== undefined && (
@@ -164,7 +170,8 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
       <View
         style={{
           height: theme.borderWidth.hairline,
-          backgroundColor: theme.color.border.subtle,
+          // 淡い地の上の区切り線は、地の明るい色にする（ベージュの線は青い地で浮くため）
+          backgroundColor: theme.color.bg.surface,
           marginTop: theme.space.lg,
           marginBottom: theme.space.sm,
         }}
@@ -194,7 +201,7 @@ export function WeatherCard({ weather }: { weather: TodayWeather }) {
             hitSlop={theme.space.sm}
             onPress={() => void Linking.openURL(attribution.url)}
           >
-            <AppText variant="caption" color="tertiary" style={{ textDecorationLine: 'underline' }}>
+            <AppText variant="caption" color="secondary" style={{ textDecorationLine: 'underline' }}>
               {attribution.text}
             </AppText>
           </Pressable>

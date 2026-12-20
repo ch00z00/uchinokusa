@@ -1,10 +1,12 @@
 import { Link } from 'expo-router';
 import type { NativeStackNavigationOptions } from 'expo-router/build/react-navigation/native-stack/types';
 import { useTranslation } from 'react-i18next';
-import { Pressable } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { useHeaderHitArea } from '@/components/HeaderTextButton';
+import { useTheme } from '@/theme';
 
 import { useSelectedHousehold } from './SelectedHouseholdProvider';
 
@@ -14,6 +16,7 @@ import { useSelectedHousehold } from './SelectedHouseholdProvider';
  */
 export function HouseholdSwitcher() {
   const { t } = useTranslation();
+  const theme = useTheme();
   const hitArea = useHeaderHitArea();
   const { state } = useSelectedHousehold();
   if (state.status !== 'selected') return null;
@@ -26,10 +29,20 @@ export function HouseholdSwitcher() {
         // Link の asChild にはスタイルの配列を渡せないので、1つのオブジェクトにする
         style={{ ...hitArea, maxWidth: 200, alignItems: 'flex-start' }}
       >
-        {/* TODO：「▾」を OS のシンボル（chevron.down / expand_more）にする（SettingsHeaderButton と同じく、アイコンの導入のあと） */}
-        <AppText variant="headline" color="accent" numberOfLines={1}>
-          {state.household.name} ▾
-        </AppText>
+        {/* 世帯名は文字の色で、切り替えられることは右の下向きの山形（OS のシンボル）で示す。
+            文字の「▾」をやめて、iOS の標準の切り替えの見た目に近づけた（2026-12-18 にユーザーが指示） */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.xs }}>
+          <AppText variant="headline" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {state.household.name}
+          </AppText>
+          <SymbolView
+            name={{ ios: 'chevron.down', android: 'expand_more' }}
+            size={theme.size.icon.xs}
+            weight="bold"
+            tintColor={theme.color.accent.default}
+            style={{ width: theme.size.icon.xs, height: theme.size.icon.xs }}
+          />
+        </View>
       </Pressable>
     </Link>
   );

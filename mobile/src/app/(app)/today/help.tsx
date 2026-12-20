@@ -1,5 +1,6 @@
+import { useHeaderHeight } from 'expo-router/build/react-navigation/elements/index';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { IconCircle } from '@/components/IconCircle';
@@ -23,10 +24,18 @@ const menuTitle = {
 export default function TodayHelpScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  // スクロールの入れ物でないと、OS の見出しの下に自動で下がらないので、見出しの高さぶん下げる
+  const headerHeight = useHeaderHeight();
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ padding: theme.space.lg, gap: theme.space.sm }}
+    // シートは中身の高さで開く（_layout.tsx の fitToContents）ので、スクロールの入れ物にしない。
+    // 最後の項目の下に、少し余白を残す（2026-12-18 にユーザーが指示）
+    <View
+      style={{
+        padding: theme.space.lg,
+        paddingTop: headerHeight + theme.space.sm,
+        paddingBottom: theme.space.xl,
+        gap: theme.space.sm,
+      }}
     >
       <AppText color="secondary" style={{ paddingBottom: theme.space.sm }}>
         {t('today.help.lead')}
@@ -55,6 +64,6 @@ export default function TodayHelpScreen() {
           </View>
         </View>
       ))}
-    </ScrollView>
+    </View>
   );
 }

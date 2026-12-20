@@ -24,6 +24,16 @@ export function formatDay(date: string): string {
   return dayFormat().format(parseDay(date));
 }
 
+/** API の日付（`YYYY-MM-DD`）を、曜日なしの「12月18日」の形で出す（ホームの見出し） */
+export function formatMonthDay(date: string): string {
+  return new Intl.DateTimeFormat(i18n.language, { month: 'long', day: 'numeric' }).format(parseDay(date));
+}
+
+/** API の日付（`YYYY-MM-DD`）の曜日を「金曜日」の形で出す（ホームの見出しの下） */
+export function formatWeekday(date: string): string {
+  return new Intl.DateTimeFormat(i18n.language, { weekday: 'long' }).format(parseDay(date));
+}
+
 /** 端末のタイムゾーンでの日付を、API の形（`YYYY-MM-DD`）にする */
 export function toDayString(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');

@@ -63,7 +63,7 @@ appId: app.uchinokusa
       PLANT: Pothos
 
 # 今日やることに2つ並ぶ
-- tapOn: '今日'
+- tapOn: 'ホーム'
 - extendedWaitUntil:
     visible: 'Monstera, 水やり・今日'
     timeout: 20000

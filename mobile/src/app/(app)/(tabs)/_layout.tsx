@@ -23,7 +23,8 @@ export default function TabsLayout() {
     // 選択中のタブはアクセントの色（foundations.md の color/accent）
     <NativeTabs tintColor={theme.color.accent.default}>
       <NativeTabs.Trigger name="today">
-        <NativeTabs.Trigger.Icon sf="checklist" md="checklist" />
+        {/* ホーム（2026-12-18 に「今日」から改めた。ユーザーが指示） */}
+        <NativeTabs.Trigger.Icon sf="house" md="home" />
         <NativeTabs.Trigger.Label>{t('tabs.today')}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="plants">
