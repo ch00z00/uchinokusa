@@ -1460,8 +1460,9 @@ export interface components {
             /** @description 天気に使っている地点の今日の天気（weather-advice 要件3）。`weatherStatus` が `active` でない、または今日の予報がなければ、項目がない */
             weather?: components["schemas"]["TodayWeather"];
             /**
-             * @description タスクに結びつかない、今日有効な提案（例：屋外の植物を室内に取り込む。weather-advice 要件7-4）。なければ空。
-             *     タスクへの提案は、これまでどおり各項目の `suggestions` に入る
+             * @description タスクに結びつかない、今日有効な未回答の提案（例：屋外の植物を室内に取り込む。weather-advice 要件7-4）。なければ空。
+             *     作った順に並ぶ。タスクへの提案は、これまでどおり各項目の `suggestions` に入る。
+             *     タスクを作る提案（`action` が `create_task`）と、アーカイブした植物への提案は入らない（植物の画面の提案の一覧で扱う）
              */
             plantAdvice: components["schemas"]["PlantAdvice"][];
         };

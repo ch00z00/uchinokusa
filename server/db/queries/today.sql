@@ -27,3 +27,23 @@ WHERE household_id = $1 AND task_id = ANY(sqlc.arg(task_ids)::uuid[])
   AND status = 'pending' AND kind IN ('avoid', 'conditional')
   AND valid_from <= sqlc.arg(today)::date AND (valid_until IS NULL OR valid_until >= sqlc.arg(today)::date)
 ORDER BY created_at, id;
+
+-- name: GetTodayWeather :one
+-- 今日やること一覧の今日の天気（weather-advice 要件3）：世帯の地点の、今日の保存済みの予報。
+-- 地点がない（active でない）、または今日の予報がなければ行がない。weather_forecasts の主キー（地点・日付）で引く
+SELECT households.region_prefecture, households.region_city, sqlc.embed(weather_forecasts)
+FROM households
+JOIN weather_forecasts ON weather_forecasts.grid_lat = households.weather_lat AND weather_forecasts.grid_lon = households.weather_lon
+  AND weather_forecasts.forecast_date = sqlc.arg(today)::date
+WHERE households.id = $1;
+
+-- name: ListPlantAdvice :many
+-- タスクに結びつかない、今日の時点で有効な未回答の提案と植物名（weather-advice 要件7-4）。
+-- タスクを作る提案（create_task）は、採用の操作がある植物の画面の提案で扱うので除く。アーカイブした植物の提案も除く
+SELECT sqlc.embed(suggestions), plants.name AS plant_name
+FROM suggestions
+JOIN plants ON plants.id = suggestions.plant_id
+WHERE suggestions.household_id = $1 AND suggestions.task_id IS NULL AND suggestions.action <> 'create_task'
+  AND suggestions.status = 'pending' AND plants.archived_at IS NULL
+  AND suggestions.valid_from <= sqlc.arg(today)::date AND (suggestions.valid_until IS NULL OR suggestions.valid_until >= sqlc.arg(today)::date)
+ORDER BY suggestions.created_at, suggestions.id;

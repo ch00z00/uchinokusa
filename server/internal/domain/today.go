@@ -2,6 +2,7 @@ package domain
 
 import (
 	"strings"
+	"time"
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
@@ -45,4 +46,33 @@ type TodayList struct {
 	Date  civil.Date
 	Items []TodayItem
 	Next  *TodayItem // Items が空のときの、直近の次の予定（要件9-6）。予定がなければ nil
+	// Weather は、天気に使っている地点の今日の天気（weather-advice 要件3）。地点または今日の予報がなければ nil
+	Weather *TodayWeather
+	// PlantAdvice は、タスクに結びつかない、今日有効な提案（weather-advice 要件7-4）。なければ空
+	PlantAdvice []PlantAdvice
+}
+
+// ForecastStaleAfter は、予報を古いとみなすまでの時間である。園芸の値ではなく表示の決まりなので、出典は要らない。
+// 予報の取得は1日に4回（6時間ごと）なので、2回続けて失敗すると古いと出る（weather-advice の設計）。
+const ForecastStaleAfter = 12 * time.Hour
+
+// TodayWeather は、今日やること一覧に添える、保存済みの予報のうち今日の分である。
+type TodayWeather struct {
+	Label     string // 世帯の地域からつくった地名（Region.Label）
+	Day       WeatherDay
+	Provider  string
+	FetchedAt time.Time
+	Stale     bool // 取得から ForecastStaleAfter を過ぎている
+}
+
+// ForecastStale は、fetchedAt に取得した予報が、now の時点で古いかを返す。ちょうど ForecastStaleAfter はまだ古くない。
+func ForecastStale(fetchedAt, now time.Time) bool {
+	return now.Sub(fetchedAt) > ForecastStaleAfter
+}
+
+// PlantAdvice は、タスクに結びつかない提案と、その対象の植物である。
+type PlantAdvice struct {
+	PlantID    uuid.UUID
+	PlantName  string
+	Suggestion Suggestion
 }

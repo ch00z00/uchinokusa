@@ -2200,8 +2200,9 @@ components:
           $ref: "#/components/schemas/TodayWeather"
         plantAdvice:
           description: |
-            タスクに結びつかない、今日有効な提案（例：屋外の植物を室内に取り込む。weather-advice 要件7-4）。なければ空。
-            タスクへの提案は、これまでどおり各項目の `suggestions` に入る
+            タスクに結びつかない、今日有効な未回答の提案（例：屋外の植物を室内に取り込む。weather-advice 要件7-4）。なければ空。
+            作った順に並ぶ。タスクへの提案は、これまでどおり各項目の `suggestions` に入る。
+            タスクを作る提案（`action` が `create_task`）と、アーカイブした植物への提案は入らない（植物の画面の提案の一覧で扱う）
           type: array
           items:
             $ref: "#/components/schemas/PlantAdvice"

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"cloud.google.com/go/civil"
 
@@ -60,6 +61,30 @@ func TestNewTodayItem(t *testing.T) {
 			item := domain.NewTodayItem(domain.TodayTask{Task: domain.CareTask{NextDueOn: tt.due}}, today)
 			if item.OverdueDays != tt.want {
 				t.Errorf("OverdueDays = %d, want %d", item.OverdueDays, tt.want)
+			}
+		})
+	}
+}
+
+func TestForecastStale(t *testing.T) {
+	t.Parallel()
+	fetched := time.Date(2026, 12, 20, 4, 30, 0, 0, time.UTC)
+	tests := []struct {
+		name  string
+		after time.Duration
+		want  bool
+	}{
+		{"取得した直後", 0, false},
+		{"ちょうど12時間はまだ古くない", 12 * time.Hour, false},
+		{"12時間を1秒でも過ぎたら古い", 12*time.Hour + time.Second, true},
+		{"1日たった", 24 * time.Hour, true},
+		{"時計がずれて取得より前でも、古くない", -time.Hour, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := domain.ForecastStale(fetched, fetched.Add(tt.after)); got != tt.want {
+				t.Errorf("ForecastStale(+%v) = %v, want %v", tt.after, got, tt.want)
 			}
 		})
 	}

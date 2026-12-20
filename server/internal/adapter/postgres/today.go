@@ -80,3 +80,35 @@ func toTodayTask(t sqlcgen.CareTask, plantName string, locationID uuid.NullUUID,
 	}
 	return domain.TodayTask{Task: task, PlantName: plantName, LocationID: locationID.UUID, LocationName: emptyIfNull(locationName)}, nil
 }
+
+// Weather は、世帯の地点の、today の保存済みの予報を返す（weather-advice 要件3）。
+func (r *TodayRepository) Weather(ctx context.Context, householdID uuid.UUID, today civil.Date) (domain.TodayWeather, bool, error) {
+	row, err := r.q.GetTodayWeather(ctx, sqlcgen.GetTodayWeatherParams{ID: householdID, Today: pgDate(today)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.TodayWeather{}, false, nil
+	}
+	if err != nil {
+		return domain.TodayWeather{}, false, fmt.Errorf("get today weather: %w", err)
+	}
+	f := row.WeatherForecast
+	fc := toDomainForecast(domain.GridPoint{Lat: f.GridLat, Lon: f.GridLon}, []sqlcgen.WeatherForecast{f})
+	region := domain.Region{Prefecture: emptyIfNull(row.RegionPrefecture), City: emptyIfNull(row.RegionCity)}
+	return domain.TodayWeather{Label: region.Label(), Day: fc.Days[0], Provider: fc.Provider, FetchedAt: fc.FetchedAt}, true, nil
+}
+
+// PlantAdvice は、タスクに結びつかない、today の時点で有効な未回答の提案を、植物名つきで返す（weather-advice 要件7-4）。
+func (r *TodayRepository) PlantAdvice(ctx context.Context, householdID uuid.UUID, today civil.Date) ([]domain.PlantAdvice, error) {
+	rows, err := r.q.ListPlantAdvice(ctx, sqlcgen.ListPlantAdviceParams{HouseholdID: householdID, Today: pgDate(today)})
+	if err != nil {
+		return nil, fmt.Errorf("list plant advice: %w", err)
+	}
+	out := make([]domain.PlantAdvice, len(rows))
+	for i, row := range rows {
+		sg, err := toDomainSuggestion(row.Suggestion)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = domain.PlantAdvice{PlantID: sg.PlantID, PlantName: row.PlantName, Suggestion: sg}
+	}
+	return out, nil
+}

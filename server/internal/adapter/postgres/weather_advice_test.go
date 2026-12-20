@@ -137,6 +137,15 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 		t.Fatalf("after the point was resolved: reason params = %s (%v)", s.ReasonParams, err)
 	}
 	heat := s.ID
+	// 今日やること一覧には、今日の天気と、タスクに結びつかない助言として出る（タスク 5.1）
+	list, err := app.NewTodayService(postgres.NewTodayRepository(pool), authz, time.Now).List(ctx, alice, h.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.Weather == nil || list.Weather.Label != "東京都 世田谷区" || *list.Weather.Day.TempMaxC != 36 || list.Weather.Stale ||
+		len(list.PlantAdvice) != 1 || list.PlantAdvice[0].Suggestion.ID != heat || list.PlantAdvice[0].PlantName != "ローズマリー" {
+		t.Fatalf("today list: weather = %+v, plantAdvice = %+v", list.Weather, list.PlantAdvice)
+	}
 
 	// 2. 天気の取得のジョブで予報が変わり、出さなくなったら、今日の助言を撤回する。変更はほかのメンバーに知らせる
 	w := watchChanges(t, pool)

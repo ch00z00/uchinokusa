@@ -19,6 +19,11 @@ type TodayRepository interface {
 	Next(ctx context.Context, householdID uuid.UUID, today civil.Date) (task domain.TodayTask, ok bool, err error)
 	// TaskSuggestions は、タスクへの、today の時点で有効な「やらない方がよい」「条件つき」の提案を返す。
 	TaskSuggestions(ctx context.Context, householdID uuid.UUID, taskIDs []uuid.UUID, today civil.Date) ([]domain.Suggestion, error)
+	// Weather は、世帯の地点の、today の保存済みの予報を返す。地点または today の予報がなければ ok が false になる。
+	// Stale は埋めない（現在時刻で決めるのはサービス）。天気の提供元には問い合わせない（weather-advice 要件9-2）。
+	Weather(ctx context.Context, householdID uuid.UUID, today civil.Date) (weather domain.TodayWeather, ok bool, err error)
+	// PlantAdvice は、タスクに結びつかない、today の時点で有効な未回答の提案を、植物名つきで返す（weather-advice 要件7-4）。
+	PlantAdvice(ctx context.Context, householdID uuid.UUID, today civil.Date) ([]domain.PlantAdvice, error)
 }
 
 // TodayService は、今日やること一覧を返す（要件9）。
@@ -54,6 +59,10 @@ func (s *TodayService) List(ctx context.Context, userID, householdID uuid.UUID, 
 		return domain.TodayList{}, err
 	}
 	list := domain.TodayList{Date: today, Items: make([]domain.TodayItem, len(due))}
+	// 今日の天気とタスクに結びつかない助言は、今日やることがない日にも添える（weather-advice 要件3・7-4）
+	if err := s.addWeather(ctx, householdID, today, &list); err != nil {
+		return domain.TodayList{}, err
+	}
 	if len(due) == 0 {
 		next, ok, err := s.repo.Next(ctx, householdID, today)
 		if err != nil {
@@ -83,4 +92,22 @@ func (s *TodayService) List(ctx context.Context, userID, householdID uuid.UUID, 
 		list.Items[i].Suggestions = byTask[t.Task.ID]
 	}
 	return list, nil
+}
+
+// addWeather は、今日の天気（保存済みの予報）と、タスクに結びつかない助言を一覧に添える。天気の提供元は呼ばない（weather-advice 要件9-2）。
+func (s *TodayService) addWeather(ctx context.Context, householdID uuid.UUID, today civil.Date, list *domain.TodayList) error {
+	weather, ok, err := s.repo.Weather(ctx, householdID, today)
+	if err != nil {
+		return err
+	}
+	if ok {
+		weather.Stale = domain.ForecastStale(weather.FetchedAt, s.now())
+		list.Weather = &weather
+	}
+	advice, err := s.repo.PlantAdvice(ctx, householdID, today)
+	if err != nil {
+		return err
+	}
+	list.PlantAdvice = append([]domain.PlantAdvice{}, advice...) // なければ空（nil にしない）
+	return nil
 }

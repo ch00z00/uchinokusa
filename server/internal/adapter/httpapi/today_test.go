@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"testing"
+	"time"
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
@@ -19,6 +20,8 @@ import (
 // fakeTodayService は、app.TodayService の偽物である。testHousehold なら testTask の1件を、それ以外は次の予定だけを返す。
 type fakeTodayService struct {
 	dates []*string
+	// weather があれば、今日の天気とタスクに結びつかない助言を1件添える（weather-advice タスク 5.1）
+	weather bool
 }
 
 func (f *fakeTodayService) List(_ context.Context, _, householdID uuid.UUID, date *string) (domain.TodayList, error) {
@@ -38,7 +41,21 @@ func (f *fakeTodayService) List(_ context.Context, _, householdID uuid.UUID, dat
 		next.LocationID, next.LocationName, next.OverdueDays, next.Suggestions = uuid.Nil, "", 0, nil
 		return domain.TodayList{Date: day, Items: []domain.TodayItem{}, Next: &next}, nil
 	}
-	return domain.TodayList{Date: day, Items: []domain.TodayItem{item}}, nil
+	list := domain.TodayList{Date: day, Items: []domain.TodayItem{item}}
+	if f.weather {
+		list.Weather = &domain.TodayWeather{
+			Label: "東京都 世田谷区", Provider: "open-meteo", FetchedAt: time.Date(2026, 11, 4, 4, 30, 0, 0, time.FixedZone("JST", 9*60*60)), Stale: true, // 応答では UTC にする
+			Day: domain.WeatherDay{Date: day, WeatherCode: ptrOf(61), TempMaxC: ptrOf(18.3), TempMinC: ptrOf(-2.5), PrecipProbabilityPc: ptrOf(80),
+				HumidityMeanPc: ptrOf(72), WindMaxMS: ptrOf(3.0)},
+		}
+		plant := uuid.MustParse("01920000-0000-7000-8000-0000000000d2")
+		list.PlantAdvice = []domain.PlantAdvice{{PlantID: plant, PlantName: "ローズマリー", Suggestion: domain.Suggestion{
+			ID: uuid.MustParse("01920000-0000-7000-8000-0000000000b2"), PlantID: plant, ProviderID: "weather.v1", Kind: domain.SuggestionDo, Action: domain.SuggestionInfo,
+			MessageKey: "weather.heat_outdoor", MessageParams: json.RawMessage(`{"plantName":"ローズマリー"}`), ReasonKey: "weather.heat_outdoor.reason",
+			ReasonParams: json.RawMessage(`{"tempMax":36,"threshold":35}`), ValidFrom: day, ValidUntil: day, Status: domain.SuggestionPending,
+		}}}
+	}
+	return list, nil
 }
 
 func newTodayRouter(t *testing.T, today *fakeTodayService) http.Handler {
@@ -98,6 +115,27 @@ func TestGetToday(t *testing.T) {
 		}
 	})
 
+	t.Run("今日の天気と、タスクに結びつかない助言を返す。わからない天気の項目は省く", func(t *testing.T) {
+		t.Parallel()
+		rec := serve(t, newTodayRouter(t, &fakeTodayService{weather: true}), http.MethodGet, "/v1/households/"+testHousehold.ID.String()+"/today", "Bearer "+validToken, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d (%s)", rec.Code, rec.Body.String())
+		}
+		got := decode[map[string]json.RawMessage](t, rec)
+		const wantWeather = `{"date":"2026-11-04","fetchedAt":"2026-11-03T19:30:00Z","humidityMean":72,"label":"東京都 世田谷区","precipProbability":80,` +
+			`"provider":"open-meteo","stale":true,"tempMaxC":18.3,"tempMinC":-2.5,"weatherCode":61}`
+		if string(got["weather"]) != wantWeather {
+			t.Errorf("weather = %s\nwant      %s", got["weather"], wantWeather)
+		}
+		const wantAdvice = `[{"plantId":"01920000-0000-7000-8000-0000000000d2","plantName":"ローズマリー","suggestion":{"action":"info","id":"01920000-0000-7000-8000-0000000000b2",` +
+			`"kind":"do","messageKey":"weather.heat_outdoor","messageParams":{"plantName":"ローズマリー"},"plantId":"01920000-0000-7000-8000-0000000000d2",` +
+			`"providerId":"weather.v1","reasonKey":"weather.heat_outdoor.reason","reasonParams":{"tempMax":36,"threshold":35},"status":"pending",` +
+			`"validFrom":"2026-11-04","validUntil":"2026-11-04"}}]`
+		if string(got["plantAdvice"]) != wantAdvice {
+			t.Errorf("plantAdvice = %s\nwant          %s", got["plantAdvice"], wantAdvice)
+		}
+	})
+
 	t.Run("今日やることがなければ、空の items と次の予定を返す", func(t *testing.T) {
 		t.Parallel()
 		today := &fakeTodayService{}
@@ -120,3 +158,5 @@ func TestGetToday(t *testing.T) {
 		}
 	})
 }
+
+func ptrOf[T any](v T) *T { return &v }

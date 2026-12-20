@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"testing"
+	"time"
 
 	"cloud.google.com/go/civil"
 	"github.com/google/uuid"
@@ -109,6 +110,103 @@ func TestTodayRepository_TaskSuggestions(t *testing.T) {
 	}
 	if got[1].TaskID != f.pothos.ID || got[1].ValidUntil != (civil.Date{}) {
 		t.Errorf("suggestion = %+v", got[1])
+	}
+}
+
+// weather-advice タスク 5.1。home の地点に 11/3〜11/5 の予報を置き、11/4 の分だけを返す
+func TestTodayRepository_Weather(t *testing.T) {
+	t.Parallel()
+	f := newTodayFixture(t)
+	weather := postgres.NewWeatherRepository(f.pool)
+	home := domain.GridPoint{Lat: 35.7, Lon: 139.7}
+	away := domain.GridPoint{Lat: 35.7, Lon: 135.5} // 緯度は同じで、経度だけ違う
+	fetched := time.Date(2026, 11, 3, 19, 30, 0, 0, time.UTC)
+	forecast := func(p domain.GridPoint, days ...civil.Date) {
+		t.Helper()
+		fc := domain.Forecast{Point: p, Provider: "open-meteo", FetchedAt: fetched}
+		for _, d := range days {
+			maxC := float64(d.Day) // 日ごとに違う値にして、今日の分を返したかを見分ける
+			fc.Days = append(fc.Days, domain.WeatherDay{Date: d, WeatherCode: ptrOf(61), TempMaxC: &maxC, TempMinC: ptrOf(8.5),
+				PrecipProbabilityPc: ptrOf(80), HumidityMeanPc: ptrOf(72)})
+		}
+		if _, _, err := weather.Replace(f.ctx, fc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func() (domain.TodayWeather, bool) {
+		t.Helper()
+		got, ok, err := f.today.Weather(f.ctx, f.home, todayDate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got, ok
+	}
+	yesterday, tomorrow := todayDate.AddDays(-1), todayDate.AddDays(1)
+
+	// 地点がなければ返さない（ほかの地点に今日の予報があっても）
+	forecast(away, todayDate)
+	if got, ok := get(); ok {
+		t.Fatalf("without a point: got %+v", got)
+	}
+	// 地点はあるが、今日の予報がなければ返さない
+	f.exec(`UPDATE households SET region_prefecture = '東京都', region_city = '世田谷区', weather_status = 'active', weather_lat = 35.7, weather_lon = 139.7 WHERE id = $1`, f.home)
+	forecast(home, tomorrow)
+	if got, ok := get(); ok {
+		t.Fatalf("without today's forecast: got %+v", got)
+	}
+
+	forecast(home, yesterday, todayDate, tomorrow)
+	got, ok := get()
+	if !ok {
+		t.Fatal("with today's forecast: not found")
+	}
+	d := got.Day
+	if got.Label != "東京都 世田谷区" || got.Provider != "open-meteo" || !got.FetchedAt.Equal(fetched) || got.Stale ||
+		d.Date != todayDate || *d.TempMaxC != 4 || *d.TempMinC != 8.5 || *d.WeatherCode != 61 || *d.PrecipProbabilityPc != 80 || *d.HumidityMeanPc != 72 {
+		t.Errorf("weather = %+v, day = %+v", got, d)
+	}
+}
+
+// weather-advice タスク 5.1。タスクに結びつかない、今日有効な未回答の提案だけを、植物名つきで返す
+func TestTodayRepository_PlantAdvice(t *testing.T) {
+	t.Parallel()
+	f := newTodayFixture(t)
+	add := func(household, plant, task any, action, status, from string, until *string, key string) {
+		t.Helper()
+		f.exec(`INSERT INTO suggestions (household_id, plant_id, task_id, provider_id, kind, action, task_kind, task_interval_value, task_interval_unit,
+			message_key, message_params, reason_key, valid_from, valid_until, status, dedupe_key)
+			VALUES ($1, $2, $3, 'weather.v1', 'do', $4, CASE WHEN $4 = 'create_task' THEN 'repotting' END, CASE WHEN $4 = 'create_task' THEN 1 END,
+			CASE WHEN $4 = 'create_task' THEN 'month' END, 'weather.heat_outdoor', '{"plantName": "x"}', 'r', $5, $6, $7, $8)`,
+			household, plant, task, action, from, until, status, key)
+	}
+	add(f.home, f.monsteraPlant, nil, "info", "pending", "2026-11-04", ptrTo("2026-11-04"), "a")
+	add(f.home, f.pothosPlant, nil, "info", "pending", "2026-11-01", nil, "b")
+	add(f.home, f.monsteraPlant, nil, "create_task", "pending", "2026-11-01", nil, "c")            // タスクを作る提案は、植物の画面で扱う
+	add(f.home, f.monsteraPlant, f.monsteraWatering.ID, "info", "pending", "2026-11-04", nil, "d") // タスクへの提案は、各項目に入る
+	add(f.home, f.monsteraPlant, nil, "info", "dismissed", "2026-11-04", nil, "e")                 // 見送った
+	add(f.home, f.monsteraPlant, nil, "info", "expired", "2026-11-04", nil, "f")                   // 撤回した
+	add(f.home, f.monsteraPlant, nil, "info", "pending", "2026-11-01", ptrTo("2026-11-03"), "g")   // 期限切れ
+	add(f.home, f.monsteraPlant, nil, "info", "pending", "2026-11-05", nil, "h")                   // まだ有効でない
+	archived := f.create("アーカイブした植物2", domain.PlantProfile{})
+	f.exec(`UPDATE plants SET archived_at = now() WHERE id = $1`, archived.ID)
+	add(f.home, archived.ID, nil, "info", "pending", "2026-11-04", nil, "i") // アーカイブした植物
+	otherPlant := uuid.MustParse(f.plant(f.other.String(), nil))
+	add(f.other, otherPlant, nil, "info", "pending", "2026-11-04", nil, "j") // ほかの世帯
+
+	got, err := f.today.PlantAdvice(f.ctx, f.home, todayDate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("plant advice = %+v", got)
+	}
+	a := got[0]
+	if a.PlantID != f.monsteraPlant || a.PlantName != "モンステラ" || a.Suggestion.DedupeKey != "a" || a.Suggestion.PlantID != f.monsteraPlant ||
+		a.Suggestion.MessageKey != "weather.heat_outdoor" || string(a.Suggestion.MessageParams) != `{"plantName": "x"}` || a.Suggestion.ValidUntil != todayDate {
+		t.Errorf("advice[0] = %+v", a)
+	}
+	if got[1].PlantID != f.pothosPlant || got[1].PlantName != "ポトス" || got[1].Suggestion.DedupeKey != "b" {
+		t.Errorf("advice[1] = %+v", got[1])
 	}
 }
 

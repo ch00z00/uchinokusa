@@ -64,6 +64,54 @@ func (q *Queries) GetNextTask(ctx context.Context, arg GetNextTaskParams) (GetNe
 	return i, err
 }
 
+const getTodayWeather = `-- name: GetTodayWeather :one
+SELECT households.region_prefecture, households.region_city, weather_forecasts.grid_lat, weather_forecasts.grid_lon, weather_forecasts.forecast_date, weather_forecasts.provider, weather_forecasts.fetched_at, weather_forecasts.weather_code, weather_forecasts.temp_max_c, weather_forecasts.temp_min_c, weather_forecasts.precipitation_mm, weather_forecasts.precip_probability, weather_forecasts.humidity_mean, weather_forecasts.humidity_min, weather_forecasts.uv_index_max, weather_forecasts.shortwave_sum_mj, weather_forecasts.sunshine_hours, weather_forecasts.wind_max_ms, weather_forecasts.gust_max_ms
+FROM households
+JOIN weather_forecasts ON weather_forecasts.grid_lat = households.weather_lat AND weather_forecasts.grid_lon = households.weather_lon
+  AND weather_forecasts.forecast_date = $2::date
+WHERE households.id = $1
+`
+
+type GetTodayWeatherParams struct {
+	ID    uuid.UUID
+	Today pgtype.Date
+}
+
+type GetTodayWeatherRow struct {
+	RegionPrefecture *string
+	RegionCity       *string
+	WeatherForecast  WeatherForecast
+}
+
+// 今日やること一覧の今日の天気（weather-advice 要件3）：世帯の地点の、今日の保存済みの予報。
+// 地点がない（active でない）、または今日の予報がなければ行がない。weather_forecasts の主キー（地点・日付）で引く
+func (q *Queries) GetTodayWeather(ctx context.Context, arg GetTodayWeatherParams) (GetTodayWeatherRow, error) {
+	row := q.db.QueryRow(ctx, getTodayWeather, arg.ID, arg.Today)
+	var i GetTodayWeatherRow
+	err := row.Scan(
+		&i.RegionPrefecture,
+		&i.RegionCity,
+		&i.WeatherForecast.GridLat,
+		&i.WeatherForecast.GridLon,
+		&i.WeatherForecast.ForecastDate,
+		&i.WeatherForecast.Provider,
+		&i.WeatherForecast.FetchedAt,
+		&i.WeatherForecast.WeatherCode,
+		&i.WeatherForecast.TempMaxC,
+		&i.WeatherForecast.TempMinC,
+		&i.WeatherForecast.PrecipitationMm,
+		&i.WeatherForecast.PrecipProbability,
+		&i.WeatherForecast.HumidityMean,
+		&i.WeatherForecast.HumidityMin,
+		&i.WeatherForecast.UvIndexMax,
+		&i.WeatherForecast.ShortwaveSumMj,
+		&i.WeatherForecast.SunshineHours,
+		&i.WeatherForecast.WindMaxMs,
+		&i.WeatherForecast.GustMaxMs,
+	)
+	return i, err
+}
+
 const listActiveTaskSuggestions = `-- name: ListActiveTaskSuggestions :many
 SELECT id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals FROM suggestions
 WHERE household_id = $1 AND task_id = ANY($2::uuid[])
@@ -178,6 +226,74 @@ func (q *Queries) ListDueTasks(ctx context.Context, arg ListDueTasksParams) ([]L
 			&i.PlantName,
 			&i.LocationID,
 			&i.LocationName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlantAdvice = `-- name: ListPlantAdvice :many
+SELECT suggestions.id, suggestions.household_id, suggestions.plant_id, suggestions.task_id, suggestions.provider_id, suggestions.kind, suggestions.action, suggestions.task_kind, suggestions.proposed_date, suggestions.condition_text, suggestions.message_key, suggestions.message_params, suggestions.reason_key, suggestions.reason_params, suggestions.valid_from, suggestions.valid_until, suggestions.status, suggestions.responded_by, suggestions.responded_at, suggestions.dedupe_key, suggestions.created_at, suggestions.task_interval_value, suggestions.task_interval_unit, suggestions.task_seasonal_intervals, plants.name AS plant_name
+FROM suggestions
+JOIN plants ON plants.id = suggestions.plant_id
+WHERE suggestions.household_id = $1 AND suggestions.task_id IS NULL AND suggestions.action <> 'create_task'
+  AND suggestions.status = 'pending' AND plants.archived_at IS NULL
+  AND suggestions.valid_from <= $2::date AND (suggestions.valid_until IS NULL OR suggestions.valid_until >= $2::date)
+ORDER BY suggestions.created_at, suggestions.id
+`
+
+type ListPlantAdviceParams struct {
+	HouseholdID uuid.UUID
+	Today       pgtype.Date
+}
+
+type ListPlantAdviceRow struct {
+	Suggestion Suggestion
+	PlantName  string
+}
+
+// タスクに結びつかない、今日の時点で有効な未回答の提案と植物名（weather-advice 要件7-4）。
+// タスクを作る提案（create_task）は、採用の操作がある植物の画面の提案で扱うので除く。アーカイブした植物の提案も除く
+func (q *Queries) ListPlantAdvice(ctx context.Context, arg ListPlantAdviceParams) ([]ListPlantAdviceRow, error) {
+	rows, err := q.db.Query(ctx, listPlantAdvice, arg.HouseholdID, arg.Today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlantAdviceRow{}
+	for rows.Next() {
+		var i ListPlantAdviceRow
+		if err := rows.Scan(
+			&i.Suggestion.ID,
+			&i.Suggestion.HouseholdID,
+			&i.Suggestion.PlantID,
+			&i.Suggestion.TaskID,
+			&i.Suggestion.ProviderID,
+			&i.Suggestion.Kind,
+			&i.Suggestion.Action,
+			&i.Suggestion.TaskKind,
+			&i.Suggestion.ProposedDate,
+			&i.Suggestion.ConditionText,
+			&i.Suggestion.MessageKey,
+			&i.Suggestion.MessageParams,
+			&i.Suggestion.ReasonKey,
+			&i.Suggestion.ReasonParams,
+			&i.Suggestion.ValidFrom,
+			&i.Suggestion.ValidUntil,
+			&i.Suggestion.Status,
+			&i.Suggestion.RespondedBy,
+			&i.Suggestion.RespondedAt,
+			&i.Suggestion.DedupeKey,
+			&i.Suggestion.CreatedAt,
+			&i.Suggestion.TaskIntervalValue,
+			&i.Suggestion.TaskIntervalUnit,
+			&i.Suggestion.TaskSeasonalIntervals,
+			&i.PlantName,
 		); err != nil {
 			return nil, err
 		}

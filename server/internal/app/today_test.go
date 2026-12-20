@@ -20,6 +20,10 @@ type fakeToday struct {
 	suggestions []domain.Suggestion
 	dates       []civil.Date
 	taskIDs     []uuid.UUID
+	weather     *domain.TodayWeather
+	advice      []domain.PlantAdvice
+	// weatherDates・adviceDates は、天気と助言を問い合わせた日付である
+	weatherDates, adviceDates []civil.Date
 }
 
 func (f *fakeToday) TimeZoneOf(context.Context, uuid.UUID) (string, error) { return "Asia/Tokyo", nil }
@@ -39,6 +43,19 @@ func (f *fakeToday) Next(context.Context, uuid.UUID, civil.Date) (domain.TodayTa
 func (f *fakeToday) TaskSuggestions(_ context.Context, _ uuid.UUID, taskIDs []uuid.UUID, _ civil.Date) ([]domain.Suggestion, error) {
 	f.taskIDs = taskIDs
 	return f.suggestions, nil
+}
+
+func (f *fakeToday) Weather(_ context.Context, _ uuid.UUID, today civil.Date) (domain.TodayWeather, bool, error) {
+	f.weatherDates = append(f.weatherDates, today)
+	if f.weather == nil {
+		return domain.TodayWeather{}, false, nil
+	}
+	return *f.weather, true, nil
+}
+
+func (f *fakeToday) PlantAdvice(_ context.Context, _ uuid.UUID, today civil.Date) ([]domain.PlantAdvice, error) {
+	f.adviceDates = append(f.adviceDates, today)
+	return f.advice, nil
 }
 
 func newTodayService(f householdFixture, repo *fakeToday) *app.TodayService {
@@ -103,6 +120,85 @@ func TestTodayService_List(t *testing.T) {
 		// 提案は今日やることにだけ添える
 		if repo.taskIDs != nil {
 			t.Errorf("taskIDs = %v, want not queried", repo.taskIDs)
+		}
+	})
+
+	// weather-advice タスク 5.1。taskNow は 2026-11-04 の日本時間
+	weather := func(fetchedAt time.Time) *domain.TodayWeather {
+		return &domain.TodayWeather{Label: "東京都 世田谷区", Day: domain.WeatherDay{Date: civil.Date{Year: 2026, Month: 11, Day: 4}},
+			Provider: "open-meteo", FetchedAt: fetchedAt}
+	}
+	advice := []domain.PlantAdvice{{PlantID: uuid.Must(uuid.NewV7()), PlantName: "ローズマリー",
+		Suggestion: domain.Suggestion{ID: uuid.Must(uuid.NewV7()), ProviderID: "weather.v1"}}}
+
+	t.Run("今日の天気とタスクに結びつかない助言を、今日の日付で読んで添える", func(t *testing.T) {
+		t.Parallel()
+		f := newHouseholdFixture()
+		repo := &fakeToday{due: due, weather: weather(taskNow.Add(-12 * time.Hour)), advice: advice}
+		got, err := newTodayService(f, repo).List(t.Context(), f.viewer, f.household, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Weather == nil || got.Weather.Label != "東京都 世田谷区" || got.Weather.Provider != "open-meteo" || got.Weather.Stale {
+			t.Errorf("weather = %+v, want the stored forecast, not stale at exactly 12 hours", got.Weather)
+		}
+		if len(got.PlantAdvice) != 1 || got.PlantAdvice[0].PlantName != "ローズマリー" {
+			t.Errorf("plantAdvice = %+v", got.PlantAdvice)
+		}
+		today := civil.Date{Year: 2026, Month: 11, Day: 4}
+		if len(repo.weatherDates) != 1 || repo.weatherDates[0] != today || len(repo.adviceDates) != 1 || repo.adviceDates[0] != today {
+			t.Errorf("weather dates = %v, advice dates = %v, want [%v]", repo.weatherDates, repo.adviceDates, today)
+		}
+	})
+
+	t.Run("送った日付があれば、その日の天気と助言を読む", func(t *testing.T) {
+		t.Parallel()
+		f := newHouseholdFixture()
+		repo := &fakeToday{due: due}
+		if _, err := newTodayService(f, repo).List(t.Context(), f.viewer, f.household, ptr("2026-11-05")); err != nil {
+			t.Fatal(err)
+		}
+		day := civil.Date{Year: 2026, Month: 11, Day: 5}
+		if len(repo.weatherDates) != 1 || repo.weatherDates[0] != day || len(repo.adviceDates) != 1 || repo.adviceDates[0] != day {
+			t.Errorf("weather dates = %v, advice dates = %v, want [%v]", repo.weatherDates, repo.adviceDates, day)
+		}
+	})
+
+	t.Run("取得から12時間を過ぎた予報は、古いと示す", func(t *testing.T) {
+		t.Parallel()
+		f := newHouseholdFixture()
+		repo := &fakeToday{due: due, weather: weather(taskNow.Add(-12*time.Hour - time.Minute))}
+		got, err := newTodayService(f, repo).List(t.Context(), f.viewer, f.household, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Weather == nil || !got.Weather.Stale {
+			t.Errorf("weather = %+v, want stale", got.Weather)
+		}
+	})
+
+	t.Run("今日やることがない日も、天気と助言を添える", func(t *testing.T) {
+		t.Parallel()
+		f := newHouseholdFixture()
+		repo := &fakeToday{weather: weather(taskNow), advice: advice}
+		got, err := newTodayService(f, repo).List(t.Context(), f.viewer, f.household, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Weather == nil || len(got.PlantAdvice) != 1 {
+			t.Errorf("weather = %+v, plantAdvice = %+v", got.Weather, got.PlantAdvice)
+		}
+	})
+
+	t.Run("地点または今日の予報がなければ、天気は添えず、助言は空", func(t *testing.T) {
+		t.Parallel()
+		f := newHouseholdFixture()
+		got, err := newTodayService(f, &fakeToday{due: due}).List(t.Context(), f.viewer, f.household, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Weather != nil || got.PlantAdvice == nil || len(got.PlantAdvice) != 0 {
+			t.Errorf("weather = %+v, plantAdvice = %#v, want nil and an empty slice", got.Weather, got.PlantAdvice)
 		}
 	})
 
