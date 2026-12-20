@@ -53,6 +53,24 @@ describe('changed（変更イベント）', () => {
     expect(invalidated()).toEqual(['households', 'today1', 'plantList1', 'members1']);
   });
 
+  it('予報が変わったら（weather）、その世帯の今日やること一覧などを取り直し、植物の詳細と世帯の一覧はそのまま（weather-advice 要件7-8）', async () => {
+    const { sync, invalidated } = setup();
+    await sync.changed(changed({ entity: 'weather', entityId: 'h1', op: 'updated' }));
+    expect(invalidated()).toEqual(['today1', 'plantList1', 'members1']);
+  });
+
+  it('世帯が変わったら（地域・天気の状態）、世帯の一覧（地域の行の天気の状態）と今日やること一覧を取り直す（weather-advice 要件1-5）', async () => {
+    const { sync, invalidated } = setup();
+    await sync.changed(changed({ entity: 'household', entityId: 'h1', op: 'updated' }));
+    expect(invalidated()).toEqual(['households', 'today1', 'plantList1', 'members1']);
+  });
+
+  it('知らない種類の変更でも、その世帯のデータを取り直すだけで、ほかには広げない（新しいサーバーとの組み合わせのため）', async () => {
+    const { sync, invalidated } = setup();
+    await sync.changed(changed({ entity: 'something_new', entityId: 'x1' }));
+    expect(invalidated()).toEqual(['today1', 'plantList1', 'members1']);
+  });
+
   it('同じ番号・古い番号のイベントは、もう取り込んだので何もしない', async () => {
     const { queryClient, sync, invalidated } = setup();
     await sync.changed(changed({ version: 5, entity: 'record', plantId: 'p1' }));

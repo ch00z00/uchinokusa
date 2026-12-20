@@ -90,7 +90,10 @@ export type InvalidationTarget = { queryKey: readonly string[]; exact?: boolean 
  * 変更イベントで取り直すクエリ（キーの形は features の各 *Keys）。
  * 世帯の取得（今日やること・植物の一覧・提案・置き場所・メンバー）は世帯のキーの下にあるのでまとめて取り直す。
  * 植物の詳細（タスク・履歴・メモ・カレンダー）は植物のキーの下にあるので、植物がわかれば、その植物だけを取り直す。
- * 画面に出ていないクエリは古い印を付けるだけで、開いたときに取り直される
+ * 画面に出ていないクエリは古い印を付けるだけで、開いたときに取り直される。
+ * 予報の更新（weather）は、世帯のキーの下の今日やること一覧（天気のカード・天気の提案）を取り直せば足りる（weather-advice 要件7-8）。
+ * 天気の状態（地域が足りない・見つからない）の変化は household のイベントで届き、世帯の一覧（地域の行・ホームの案内）も取り直す（要件1-5）。
+ * 知らない種類の変更も、その世帯のデータを取り直すだけにとどめる
  */
 export function invalidationTargets(event: ChangedMessage): InvalidationTarget[] {
   const targets: InvalidationTarget[] = [{ queryKey: ['households', event.householdId] }];
