@@ -27,7 +27,64 @@ const (
 
 	warmups  = 10
 	requests = 100
+
+	// 天気の助言（weather-advice タスク 5.2）。植物の半分を屋外に置き、屋外の株に2年間、毎日1件の天気の助言が出た量にする
+	adviceDays = 730
+	// 天気の予報の表には、ほかの世帯の地点の予報もある（地点ごとに、昨日から7日分）
+	otherWeatherPoints = 500
+	forecastDays       = 7
 )
+
+// addWeather は、世帯に地点と予報、天気の助言を加える（weather-advice タスク 5.2）。
+//   - 世帯の地点（と、ほかの地点）の、昨日から forecastDays 日分の予報
+//   - 偶数番の置き場所を屋外にし、屋外の植物ごとに、過去 adviceDays 日の天気の助言（撤回・見送り済み）と、今日の未回答の助言
+//   - 今日以前の水やりのタスクの半分に、今日の「やらない方がよい」助言
+func addWeather(t *testing.T, s *server, household uuid.UUID) {
+	t.Helper()
+	ctx := t.Context()
+	s.exec(t, `UPDATE households SET region_prefecture = '東京都', region_city = '世田谷区', weather_status = 'active', weather_lat = 35.7, weather_lon = 139.7
+		WHERE id = $1`, household)
+	s.exec(t, `
+		INSERT INTO weather_forecasts (grid_lat, grid_lon, forecast_date, provider, fetched_at, weather_code, temp_max_c, temp_min_c,
+		  precipitation_mm, precip_probability, humidity_mean, humidity_min, uv_index_max, shortwave_sum_mj, sunshine_hours, wind_max_ms, gust_max_ms)
+		SELECT pt.lat, pt.lon, CURRENT_DATE + d, 'open-meteo', now() - interval '1 hour', 1, 36.0, 24.0, 0, 10, 60, 45, 8, 25, 10, 3, 6
+		FROM (SELECT 35.7 AS lat, 139.7 AS lon UNION ALL
+		      SELECT 30.0 + (i / 100) * 0.1, 130.0 + (i % 100) * 0.1 FROM generate_series(1, $1::int) i) pt
+		CROSS JOIN generate_series(-1, $2::int - 2) d`,
+		otherWeatherPoints, forecastDays)
+	s.exec(t, `UPDATE locations SET is_indoor = false
+		WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM locations WHERE household_id = $1) l WHERE n % 2 = 0)`, household)
+	// 過去の分（d > 0）は、撤回か見送り。今日の分（d = 0）は未回答
+	s.exec(t, `
+		INSERT INTO suggestions (household_id, plant_id, provider_id, kind, action, message_key, message_params, reason_key, reason_params,
+		  valid_from, valid_until, status, dedupe_key, created_at)
+		SELECT p.household_id, p.id, 'weather.v1', 'do', 'info', 'weather.heat_outdoor', jsonb_build_object('plantName', p.name),
+		  'weather.heat_outdoor.reason', '{"tempMax": 36, "threshold": 35}', CURRENT_DATE - d, CURRENT_DATE - d,
+		  CASE WHEN d = 0 THEN 'pending' WHEN d % 5 = 0 THEN 'dismissed' ELSE 'expired' END,
+		  'weather:heat_outdoor:' || p.id || ':-:' || (CURRENT_DATE - d), now() - make_interval(days => d)
+		FROM plants p JOIN locations l ON l.id = p.location_id AND NOT l.is_indoor
+		CROSS JOIN generate_series(0, $2::int - 1) d
+		WHERE p.household_id = $1`,
+		household, adviceDays)
+	s.exec(t, `
+		INSERT INTO suggestions (household_id, plant_id, task_id, provider_id, kind, action, condition_text, message_key, reason_key,
+		  valid_from, valid_until, dedupe_key)
+		SELECT t.household_id, t.plant_id, t.id, 'weather.v1', 'avoid', 'skip_today', NULL, 'weather.rain_skip', 'weather.rain_skip.reason',
+		  CURRENT_DATE, CURRENT_DATE, 'weather:rain_skip:' || t.plant_id || ':' || t.id || ':' || CURRENT_DATE
+		FROM (SELECT *, row_number() OVER (ORDER BY id) AS n FROM care_tasks
+		      WHERE household_id = $1 AND kind = 'watering' AND next_due_on <= CURRENT_DATE) t
+		WHERE t.n % 2 = 0`,
+		household)
+	s.exec(t, `ANALYZE`)
+
+	var forecasts, suggestions, pending int
+	if err := s.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM weather_forecasts),
+		(SELECT count(*) FROM suggestions WHERE household_id = $1),
+		(SELECT count(*) FROM suggestions WHERE household_id = $1 AND status = 'pending')`, household).Scan(&forecasts, &suggestions, &pending); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("天気：予報 %d 行・提案 %d 件（未回答 %d 件）", forecasts, suggestions, pending)
+}
 
 // bigHousehold は、植物200株・タスク600件の世帯を作り、オーナーの UID・世帯・植物の ID を返す。
 // API を1件ずつ呼ぶと時間がかかるので、SQL でまとめて入れる。値は API の検証を通る範囲にする。
@@ -118,16 +175,20 @@ func measure(t *testing.T, s *server, uid string, path func(i int) string) []tim
 }
 
 // 植物200株・タスク600件の世帯で、今日やること一覧とカレンダーが p95 で 300ms 以内に返る（要件20-4、設計の「性能」）。
+// 今日やること一覧は、今日の天気と天気の助言を含めて測る（weather-advice 要件9-2）。
 func TestAPI_ResponseTime(t *testing.T) {
 	s := newServer(t)
 	owner, household, plants := bigHousehold(t, s)
+	addWeather(t, s, household)
 	month := time.Now().Format("2006-01")
 	// 今月は途中までしか記録がないので、記録とメモがそろった先月も測る
 	lastMonth := time.Now().AddDate(0, 0, -time.Now().Day()).Format("2006-01")
 
 	// 速いのが「中身が空だから」でないことを、測る前に確かめる
 	var today struct {
-		Items []json.RawMessage `json:"items"`
+		Items       []json.RawMessage `json:"items"`
+		Weather     *json.RawMessage  `json:"weather"`
+		PlantAdvice []json.RawMessage `json:"plantAdvice"`
 	}
 	s.getJSON(t, owner, fmt.Sprintf("/v1/households/%s/today", household), &today)
 	var calendar struct {
@@ -139,6 +200,11 @@ func TestAPI_ResponseTime(t *testing.T) {
 	t.Logf("応答の件数：今日やること %d 件、カレンダー（1株・先月）記録 %d 件・予定 %d 件・メモ %d 件", len(today.Items), len(calendar.Records), len(calendar.Plans), len(calendar.Notes))
 	if len(today.Items) < plantCount {
 		t.Fatalf("today items = %d, want the big list", len(today.Items))
+	}
+	// 天気と、屋外の植物（半分）への今日の天気の助言も返している（weather-advice タスク 5.2）
+	t.Logf("今日の天気：%v、タスクに結びつかない助言 %d 件", today.Weather != nil, len(today.PlantAdvice))
+	if today.Weather == nil || len(today.PlantAdvice) != plantCount/2 {
+		t.Fatalf("weather = %v, plantAdvice = %d, want the weather and %d advices", today.Weather != nil, len(today.PlantAdvice), plantCount/2)
 	}
 
 	for _, tt := range []struct {

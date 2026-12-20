@@ -60,7 +60,7 @@ func newServer(t *testing.T, configure ...func(*ws.Hub)) *server {
 	authz := app.NewAuthorizer(postgres.NewMembershipRepository(pool))
 	taskRepo := postgres.NewCareTaskRepository(pool)
 	plantRepo := postgres.NewPlantRepository(pool)
-	advisors, err := advisor.NewRegistry(advisor.Repotting{})
+	advisors, err := advisor.NewRegistry(advisor.Repotting{}, advisor.Weather{Rules: advisor.DefaultWeatherRules})
 	if err != nil {
 		t.Fatal(err)
 	}

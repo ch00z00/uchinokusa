@@ -72,7 +72,8 @@
 
 ## Phase 2：天気の助言（2026-12-15 に仕様を承認、2026-12-16 に改訂）
 - 仕様：`.kiro/specs/weather-advice/`（requirements.md・design.md・tasks.md）。実装は `/kiro:spec-impl weather-advice <タスク番号>` で1タスクずつ進める
-- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3・2.4・3.1・3.2・4.1・4.4・4.5・5.1 が完了（2026-12-20）。4.2（水やり）・4.3（日差し）と 4.4 の寒さの規則は、出典が見つかるまで保留（ユーザーと決めた。進捗には数えない）。次は 5.2（性能の目標を確かめ直す）
+- **進み具合（バックエンド）**：1.1・1.2・2.1・2.2・2.3・2.4・3.1・3.2・4.1・4.4・4.5・5.1・5.2 が完了（2026-12-20）。4.2（水やり）・4.3（日差し）と 4.4 の寒さの規則は、出典が見つかるまで保留（ユーザーと決めた。進捗には数えない）。バックエンドの残りは 7.1（結合の確認）
+  - 5.2 の作り：性能のテスト（`server/perf/api_test.go` の `addWeather`）に、予報と2年分の天気の助言を加えた。提案の表を丸ごと読んでいたので、未回答の提案の部分インデックス（`db/migrations/00009_suggestions_pending_index.sql`）を足した。今日やること一覧の p95 は約8ms（目標 300ms）
   - 5.1 の作り：`GET /households/{hid}/today` が `weather`（今日の天気）と `plantAdvice`（タスクに結びつかない助言）を返す。`app.TodayService.addWeather`、`postgres.TodayRepository.Weather`・`PlantAdvice`（`db/queries/today.sql` の `GetTodayWeather`・`ListPlantAdvice`）。古いかどうかは `domain.ForecastStale`（取得から12時間を過ぎたら古い）
   - **アプリへの影響（5.1）**：今日やること一覧の応答に、`weather` と `plantAdvice` の中身が入るようになった（これまでは、`weather` なし・`plantAdvice` は常に空）。今日やることがない日（`items` が空で `next` がある日）にも入る。`plantAdvice` には、タスクを作る提案（`create_task`）とアーカイブした植物への提案は入らない（API 定義の説明に書いた。`mobile/src/api/schema.d.ts` は生成し直し済みで、型は変わっていない）
   - 4.5 の作り：`cmd/uchinokusa/main.go` の `newAdvisors()` に `advisor.Weather{Rules: advisor.DefaultWeatherRules}` を登録した。日次のジョブ（`daily-advice`）・天気の取得のジョブ（予報が変わった世帯）・地点が決まったときに評価される。流れは `postgres/weather_advice_test.go` の結合テスト（本番と同じプロバイダと規則、ジョブを通す。見送った助言はその日のうちに戻らない、通知の送信待ちが増えない）で確かめている
