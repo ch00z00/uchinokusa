@@ -14,6 +14,7 @@ let mockToday: TodayList;
 let mockPlantCount = 1;
 let mockWeatherStatus = 'active';
 const mockDismiss = jest.fn();
+const mockAccept = jest.fn();
 
 jest.mock('@/features/household/SelectedHouseholdProvider', () => ({
   useSelectedHousehold: () => ({
@@ -32,6 +33,7 @@ jest.mock('@/features/today/useCompletionFlow', () => ({
 }));
 jest.mock('@/features/suggestion/useSuggestions', () => ({
   useDismissSuggestion: () => ({ mutateAsync: mockDismiss, isPending: false }),
+  useAcceptSuggestion: () => ({ mutateAsync: mockAccept, isPending: false }),
 }));
 jest.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: jest.fn() }),
@@ -99,6 +101,7 @@ beforeEach(() => {
   mockPlantCount = 1;
   mockWeatherStatus = 'active';
   mockDismiss.mockReset();
+  mockAccept.mockReset();
 });
 
 describe('今日やること（TODAY-01）の、ロールによる操作の出し分け', () => {
@@ -228,6 +231,14 @@ describe('ホーム（TODAY-01）の、天気にあわせた提案（weather-adv
     expect(mockDismiss).toHaveBeenCalledWith('S1');
   });
 
+  it('「提案」のタブで、編集者は「やった」を押すと、提案を採用として記録する', async () => {
+    mockToday = { ...withTasks, plantAdvice: [heat] };
+    await render(<TodayScreen />);
+    await fireEvent.press(screen.getByRole('tab', { name: '提案、1件' }));
+    await fireEvent.press(screen.getByText('やった'));
+    expect(mockAccept).toHaveBeenCalledWith({ suggestionId: 'S1' });
+  });
+
   it('閲覧者には、提案は見えるが見送るボタンは出ない', async () => {
     mockRole = 'viewer';
     mockToday = { ...withTasks, plantAdvice: [heat] };
@@ -235,6 +246,7 @@ describe('ホーム（TODAY-01）の、天気にあわせた提案（weather-adv
     await fireEvent.press(screen.getByRole('tab', { name: '提案、1件' }));
     expect(screen.getByText('オリーブを日陰に移しましょう')).toBeOnTheScreen();
     expect(screen.queryByText('見送る')).toBeNull();
+    expect(screen.queryByText('やった')).toBeNull();
   });
 
   it('提案がなければ、「提案」のタブに、ないことを出す', async () => {

@@ -245,8 +245,11 @@ function TodaySections({
           tab === 'tasks' ? (
             <TodayEmpty householdId={householdId} next={list.next} canEdit={canEdit} />
           ) : list.plantAdvice.length > 0 ? (
-            // タスクに結びつかない天気の提案（weather-advice 要件7-4）。タスクへの提案は、タスクのカードに出す
-            <WeatherAdviceList householdId={householdId} advice={list.plantAdvice} canEdit={canEdit} />
+            // タスクに結びつかない天気の提案（weather-advice 要件7-4）。タスクへの提案は、タスクのカードに出す。
+            // 上の余白は、タスクのタブの区分の見出し（paddingTop: space.md）にそろえる（2026-12-20 にユーザーが指摘）
+            <View style={{ paddingTop: theme.space.md }}>
+              <WeatherAdviceList householdId={householdId} advice={list.plantAdvice} canEdit={canEdit} />
+            </View>
           ) : (
             <EmptyState title={t('today.noSuggestions.title')} message={t('today.noSuggestions.message')} />
           )

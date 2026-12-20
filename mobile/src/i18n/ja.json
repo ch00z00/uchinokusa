@@ -851,6 +851,8 @@
       "region_incomplete": "市区町村を入れると、天気にあわせた提案が出ます"
     },
     "advice": {
+      "done": "やった",
+      "recorded": "やったことを記録しました",
       "dismiss": "見送る",
       "dismissed": "提案を見送りました",
       "general": {
