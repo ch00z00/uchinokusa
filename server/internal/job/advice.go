@@ -17,7 +17,7 @@ type PlantLister interface {
 }
 
 // DailyAdvice は、毎日の評価をきっかけ（advisor.TriggerDaily）とする助言プロバイダを、植物ごとに呼ぶジョブである（要件19-5）。
-// MVP では対象のプロバイダがないので、何もせずに終わる。フェーズ2で、天気と連動するプロバイダを登録する。
+// フェーズ2から、天気の助言のプロバイダ（advisor.Weather）が対象になる。予報の取得のジョブの朝の回のあとに動かす。
 type DailyAdvice struct {
 	registry *advisor.Registry
 	plants   PlantLister

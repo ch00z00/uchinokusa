@@ -141,3 +141,29 @@ func TestNewWeatherProvider(t *testing.T) {
 		}
 	}
 }
+
+// 天気の助言のプロバイダが、日次と予報の更新のきっかけで、本番の規則で呼ばれる（weather-advice タスク 4.5）。
+// 植え替えのプロバイダは、日次と予報の更新では呼ばれない（植え替えのきっかけは植物の登録とタスクの予定日の変更）。
+func TestNewAdvisors(t *testing.T) {
+	t.Parallel()
+	reg, err := newAdvisors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, trigger := range []advisor.Trigger{advisor.TriggerDaily, advisor.TriggerWeatherUpdated} {
+		got := reg.For(trigger)
+		if len(got) != 1 {
+			t.Fatalf("For(%s) = %d advisors, want only the weather advisor", trigger, len(got))
+		}
+		w, ok := got[0].(advisor.Weather)
+		if !ok {
+			t.Fatalf("For(%s)[0] = %T, want advisor.Weather", trigger, got[0])
+		}
+		if w.Rules.HeatC != advisor.DefaultWeatherRules.HeatC || w.Rules.WindMS != advisor.DefaultWeatherRules.WindMS {
+			t.Errorf("For(%s): rules = %+v, want DefaultWeatherRules", trigger, w.Rules)
+		}
+	}
+	if got := reg.For(advisor.TriggerPlantCreated); len(got) != 1 || got[0].ID() != (advisor.Repotting{}).ID() {
+		t.Errorf("For(plant_created) = %v, want only the repotting advisor", got)
+	}
+}

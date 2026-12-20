@@ -446,6 +446,7 @@ type WeatherAdvice interface {
 - **入力**：`Context.Subject` の世帯の位置、`Forecast`（今日・明日）、植物マスタ、置き場所、タスク
 - **出力**：規則ごとに0か1件の提案。有効期間は今日だけ。理由のパラメーターに、もとにした予報の値と、しきい値を入れる（要件8-4）。
 - **実装**（タスク 4.4、`advisor.Weather{Rules}`、ID は定数 `advisor.WeatherAdvisorID`）：今日の予報（`Forecast.Day(Context.Today)`）だけを見る。文言のキーは、本文が `weather.{規則のID}`（パラメーター `plantName`）、理由が `weather.{規則のID}.reason`。理由のパラメーターは、`heat_outdoor` が `tempMax`・`threshold`（℃）、`wind_outdoor` が `windMax`・`threshold`（m/s）。数値は予報の値のまま（DB で 0.1 に丸めた値）で、表示の丸めはアプリが行う
+- **登録**（タスク 4.5）：`cmd/uchinokusa/main.go` の `newAdvisors()` で、`advisor.Weather{Rules: advisor.DefaultWeatherRules}` を登録する（規則は起動時に `Validate` 済み）。プッシュ通知は送らない（要件7-9。提案の保存は通知の送信待ちに積まない）
 
 | 規則のID | 対象 | 条件（しきい値は WeatherRules） | 種類・行動 | 対象のタスク |
 |---|---|---|---|---|

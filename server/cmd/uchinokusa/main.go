@@ -169,6 +169,15 @@ func newAppleRevoker(cfg config.Config, logger *slog.Logger) (app.AppleRevoker, 
 		&http.Client{Timeout: 10 * time.Second}, time.Now), nil
 }
 
+// newAdvisors は、助言プロバイダの一覧を作る。新しいプロバイダは、ここに登録する（docs/decisions/0027）。
+func newAdvisors() (*advisor.Registry, error) {
+	return advisor.NewRegistry(
+		advisor.Repotting{},
+		// 天気の助言。日次のジョブと、予報の更新・地点が決まったときに呼ばれる。規則は起動時に Validate 済み（weather-advice）
+		advisor.Weather{Rules: advisor.DefaultWeatherRules},
+	)
+}
+
 // newWeatherProvider は、設定（WEATHER_PROVIDER）で選んだ天気の提供元を作る（weather-advice）。
 func newWeatherProvider(cfg config.Config, logger *slog.Logger) app.WeatherProvider {
 	if cfg.WeatherProvider == config.WeatherFake {
@@ -208,8 +217,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	taskRepo := postgres.NewCareTaskRepository(pool)
 	plantRepo := postgres.NewPlantRepository(pool)
 	householdRepo := postgres.NewHouseholdRepository(pool)
-	// 助言プロバイダ。新しいプロバイダは、ここに登録する（docs/decisions/0027）
-	advisors, err := advisor.NewRegistry(advisor.Repotting{})
+	advisors, err := newAdvisors()
 	if err != nil {
 		return err
 	}
