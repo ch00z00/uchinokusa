@@ -1,0 +1,9 @@
+# 2台目（家族）：開いたままの「提案」のタブから、撤回された提案が消える。天気のカードは残る（リアルタイムの反映）
+appId: app.uchinokusa
+---
+- extendedWaitUntil:
+    visible: '今日の提案はありません'
+    timeout: 20000
+- assertNotVisible: 'Oliveを日陰に移しましょう'
+- assertVisible:
+    id: 'weather-card'

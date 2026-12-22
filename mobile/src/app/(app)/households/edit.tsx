@@ -8,7 +8,8 @@ import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import { useUpdateHousehold, type Household } from '@/features/household/useHouseholds';
 import { useTheme } from '@/theme';
 
-// HH-01 の世帯名と地域の変更（オーナーだけ。要件2-5）。世帯の管理のヘッダーの「編集」から開くモーダル（19.4）
+// HH-01 の世帯名と地域の変更（オーナーだけ。要件2-5）。世帯の管理のヘッダーの「編集」（19.4）と、今日の地域の案内から開くモーダル。
+// どのタブからも開けるよう、タブの外に置く。保存して閉じると、開いたタブ（ホームか設定）に戻る（weather-advice 7.1）
 export default function EditHouseholdScreen() {
   const household = useManagedHousehold();
   if (!household) return null;

@@ -1,0 +1,21 @@
+# 1台目（オーナー）：天気の提供元が使えない地域（偽物の提供元の「つながらない市」。天気は準備中のまま）でも、
+# 今日やること一覧が出て、記録できる（weather-advice 7.1）
+appId: app.uchinokusa
+---
+- runFlow:
+    file: common/set-city.yaml
+    env:
+      OLD: ''
+      NEW: つながらない市
+- tapOn: 'タスク.*'
+- extendedWaitUntil:
+    visible: 'Olive, 水やり・ベランダ・今日'
+    timeout: 20000
+- assertNotVisible:
+    id: 'weather-card'
+- tapOn:
+    text: '水やりを完了'
+    rightOf: 'Olive, 水やり・ベランダ・今日'
+- extendedWaitUntil:
+    visible: 'Oliveの水やりを記録しました'
+    timeout: 10000

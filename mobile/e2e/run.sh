@@ -5,6 +5,12 @@
 #   （API）          ：スキップした植物が、明日の「今日やること」に出る
 #   2台目（家族）    ：招待コードで参加 → 水やりを完了
 #   1台目（オーナー）：家族が完了した水やりが、開いたままの画面から消える（リアルタイム）
+#   天気（weather-advice 7.1。サーバーは偽物の天気の提供元を使う）：
+#   （API）          ：屋外の置き場所に Olive（水やりつき）を置き、Pothos も移す
+#   1台目（オーナー）：ホームの案内から市区町村に「あつい市」→ 天気のカードと暑さの提案 → Pothos の提案を見送る
+#   2台目（家族）    ：天気のカードと Olive の提案が見え、見送った提案は出ない
+#   1台目 → 2台目    ：ふつうの市区町村にすると提案が消える／市区町村を消すと天気のカードが消える
+#   1台目 → 2台目    ：天気の提供元が使えない地域でも、今日やること一覧と記録と同期が使える
 #
 # 使い方（リポジトリのどこからでも）：
 #   mobile/e2e/run.sh            ビルド済みのアプリ（Release）を使う
@@ -75,6 +81,8 @@ log "サーバーをビルドして起動する"
 export DATABASE_URL="postgres://uchinokusa:uchinokusa@localhost:54320/$DB_NAME?sslmode=disable"
 export FIREBASE_PROJECT_ID=demo-uchinokusa FIREBASE_AUTH_EMULATOR_HOST=localhost:9099
 export INVITE_BASE_URL="http://localhost:$PORT" PORT LOG_LEVEL=warn
+# 天気は外部の API を呼ばず、決まった位置と予報を返す偽物の提供元を使う（HANDOFF.md の「E2E 用の偽物の天気の提供元」）
+export WEATHER_PROVIDER=fake
 "$WORK_DIR/server" migrate >/dev/null
 "$WORK_DIR/server" seed >/dev/null
 "$WORK_DIR/server" serve >"$WORK_DIR/server.log" 2>&1 &
@@ -119,5 +127,32 @@ maestro_test "$MEMBER_UDID" -e CODE="$code" "$E2E_DIR/flows/2-member-join.yaml"
 
 log "1台目（オーナー）：家族の完了が、開いたままの画面に届く"
 maestro_test "$OWNER_UDID" "$E2E_DIR/flows/3-owner-sees-update.yaml"
+
+log "API：天気の助言の下準備（屋外の置き場所に Olive を置き、Pothos も移す）"
+node "$E2E_DIR/api.mjs" weather-setup google
+
+log "1台目（オーナー）：市区町村に「あつい市」を入れ、天気と暑さの提案を見る。Pothos の提案を見送る"
+maestro_test "$OWNER_UDID" "$E2E_DIR/flows/4-owner-weather.yaml"
+
+log "2台目（家族）：天気と Olive の提案が見え、見送った提案は出ない"
+maestro_test "$MEMBER_UDID" "$E2E_DIR/flows/5-member-sees-advice.yaml"
+
+log "1台目（オーナー）：ふつうの市区町村に変えると、暑さの提案が撤回される"
+maestro_test "$OWNER_UDID" "$E2E_DIR/flows/6-owner-normal-city.yaml"
+
+log "2台目（家族）：開いたままの画面から、撤回された提案が消える"
+maestro_test "$MEMBER_UDID" "$E2E_DIR/flows/7-member-advice-retracted.yaml"
+
+log "1台目（オーナー）：市区町村を消すと、天気のカードが消える"
+maestro_test "$OWNER_UDID" "$E2E_DIR/flows/8-owner-clear-city.yaml"
+
+log "2台目（家族）：開いたままの画面から、天気のカードが消える"
+maestro_test "$MEMBER_UDID" "$E2E_DIR/flows/9-member-weather-gone.yaml"
+
+log "1台目（オーナー）：天気の提供元が使えない地域でも、今日やること一覧が出て記録できる"
+maestro_test "$OWNER_UDID" "$E2E_DIR/flows/10-owner-provider-down.yaml"
+
+log "2台目（家族）：天気が使えないあいだも、オーナーの記録が届く"
+maestro_test "$MEMBER_UDID" "$E2E_DIR/flows/11-member-sees-sync.yaml"
 
 log "E2E 成功"

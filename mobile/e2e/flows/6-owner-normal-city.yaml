@@ -1,0 +1,13 @@
+# 1台目（オーナー）：市区町村をふつうの「世田谷区」に変える（地点と予報が変わり、暑さの提案は撤回される）
+appId: app.uchinokusa
+---
+- runFlow:
+    file: common/set-city.yaml
+    env:
+      OLD: あつい市
+      NEW: 世田谷区
+- extendedWaitUntil:
+    visible: '今日の提案はありません'
+    timeout: 20000
+- assertVisible:
+    id: 'weather-card'

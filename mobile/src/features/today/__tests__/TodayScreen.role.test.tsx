@@ -205,7 +205,7 @@ describe('ホーム（TODAY-01）の、天気にあわせた提案（weather-adv
       messageKey: 'weather.heat_outdoor',
       messageParams: {},
       reasonKey: 'weather.heat_outdoor.reason',
-      reasonParams: { tempMaxC: 36, thresholdC: 35 },
+      reasonParams: { tempMax: 36, threshold: 35 },
       validFrom: '2026-12-08',
       status: 'pending' as const,
     },

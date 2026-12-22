@@ -6,6 +6,8 @@
 // 使い方：
 //   node e2e/api.mjs invite-code <google|apple>        世帯（最初の1つ）の招待（編集者）を作り、招待コードを出す
 //   node e2e/api.mjs today-plants <google|apple> <+日数>  世帯（最初の1つ）の、今日から N 日後の「今日やること」の植物名を1行ずつ出す
+//   node e2e/api.mjs weather-setup <google|apple>         天気の助言の下準備（weather-advice 7.1）：屋外の置き場所「ベランダ」を作り、
+//                                                         今日が予定日の水やりつきの Olive を置き、Pothos もベランダへ移す
 
 const apiBase = process.env.E2E_API_BASE_URL ?? 'http://localhost:8080/v1';
 const emulator = process.env.E2E_AUTH_EMULATOR_HOST ?? 'localhost:9099';
@@ -72,7 +74,23 @@ if (command === 'invite-code') {
   const date = dayAfter(Number(arg ?? 0));
   const list = await call(token, 'GET', `/households/${household.id}/today?date=${date}`);
   for (const item of list.items) console.log(item.plant.name);
+} else if (command === 'weather-setup') {
+  // 暑さの助言は屋外の植物にだけ出る。置き場所と植物の移動は天気の機能ではないので、画面ではなく API で用意する
+  const household = await firstHousehold(token);
+  const balcony = await call(token, 'POST', `/households/${household.id}/locations`, {
+    name: 'ベランダ',
+    isIndoor: false,
+  });
+  const olive = await call(token, 'POST', `/households/${household.id}/plants`, {
+    name: 'Olive',
+    locationId: balcony.id,
+  });
+  await call(token, 'POST', `/plants/${olive.id}/tasks`, { kind: 'watering', interval: { value: 7, unit: 'day' } });
+  const { plants } = await call(token, 'GET', `/households/${household.id}/plants`);
+  const pothos = plants.find((p) => p.name === 'Pothos');
+  if (!pothos) throw new Error('Pothos がありません');
+  await call(token, 'PATCH', `/plants/${pothos.id}`, { locationId: balcony.id });
 } else {
-  console.error('使い方：node e2e/api.mjs <invite-code|today-plants> <google|apple> [+日数]');
+  console.error('使い方：node e2e/api.mjs <invite-code|today-plants|weather-setup> <google|apple> [+日数]');
   process.exit(2);
 }

@@ -15,7 +15,7 @@ const suggestion = (over: Partial<Suggestion>): Suggestion => ({
   messageKey: 'weather.heat_outdoor',
   messageParams: {},
   reasonKey: 'weather.heat_outdoor.reason',
-  reasonParams: { tempMaxC: 36.4, thresholdC: 35 },
+  reasonParams: { tempMax: 36.4, threshold: 35 },
   validFrom: '2026-12-18',
   status: 'pending',
   ...over,
@@ -41,7 +41,7 @@ describe('weatherAdviceText（天気の助言の文。weather-advice 要件7-4�
     const wind = suggestion({
       messageKey: 'weather.wind_outdoor',
       reasonKey: 'weather.wind_outdoor.reason',
-      reasonParams: { windMaxMS: 15.24, thresholdMS: 15 },
+      reasonParams: { windMax: 15.24, threshold: 15 },
     });
     expect(weatherAdviceText(wind, t, 'オリーブ')).toMatchObject({
       message: 'オリーブを風の当たらない場所へ移しましょう',

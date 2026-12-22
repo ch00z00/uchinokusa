@@ -1,0 +1,8 @@
+# 2台目（家族）：天気が使えないあいだも、オーナーの記録が届く（同期）
+appId: app.uchinokusa
+---
+- tapOn: 'タスク.*'
+- extendedWaitUntil:
+    visible: '今日のお手入れはありません'
+    timeout: 20000
+- assertNotVisible: 'Olive, 水やり・ベランダ・今日'

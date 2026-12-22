@@ -1,0 +1,13 @@
+# 1台目（オーナー）：市区町村を消すと、天気のカードが消え、地域の案内がまた出る
+appId: app.uchinokusa
+---
+- runFlow:
+    file: common/set-city.yaml
+    env:
+      OLD: 世田谷区
+      NEW: ''
+- extendedWaitUntil:
+    notVisible:
+      id: 'weather-card'
+    timeout: 20000
+- assertVisible: '.*市区町村を入れると、天気にあわせた提案が出ます.*'

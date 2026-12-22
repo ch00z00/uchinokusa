@@ -861,11 +861,11 @@
       },
       "heat_outdoor": {
         "message": "{{plant}}を日陰に移しましょう",
-        "reason": "今日の最高気温は{{tempMaxC}}℃の予報です。{{thresholdC}}℃を超える暑さでは、鉢植えが傷みやすくなります"
+        "reason": "今日の最高気温は{{tempMax}}℃の予報です。{{threshold}}℃を超える暑さでは、鉢植えが傷みやすくなります"
       },
       "wind_outdoor": {
         "message": "{{plant}}を風の当たらない場所へ移しましょう",
-        "reason": "今日は最大で風速{{windMaxMS}}m/sの予報です。強い風で鉢が倒れることがあります"
+        "reason": "今日は最大で風速{{windMax}}m/sの予報です。強い風で鉢が倒れることがあります"
       },
       "rain_skip_watering": {
         "message": "今日の水やりは不要です",

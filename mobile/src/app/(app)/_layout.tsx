@@ -140,6 +140,8 @@ function AppStack() {
         options={{ title: t('onboarding.title'), headerBackVisible: false, gestureEnabled: false }}
       />
       <Stack.Screen name="households/new" options={{ title: t('household.create'), presentation: 'modal' }} />
+      {/* HH-01 の世帯名と地域の変更。設定の世帯の管理と、ホームの地域の案内の両方から開くので、タブの外に置く */}
+      <Stack.Screen name="households/edit" options={{ title: t('household.edit.title'), presentation: 'modal' }} />
       {/* HH-10 は OS のシート（下から出て、3/4 の高さで止まる） */}
       <Stack.Screen
         name="households/switch"

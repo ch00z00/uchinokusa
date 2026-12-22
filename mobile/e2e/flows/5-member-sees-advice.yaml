@@ -1,0 +1,12 @@
+# 2台目（家族）：オーナーが地域を入れた世帯の天気と提案が見える。オーナーが見送った提案は出ない（weather-advice 7.1）
+appId: app.uchinokusa
+---
+- extendedWaitUntil:
+    visible:
+      id: 'weather-card'
+    timeout: 20000
+- tapOn: '提案.*'
+- extendedWaitUntil:
+    visible: 'Oliveを日陰に移しましょう'
+    timeout: 20000
+- assertNotVisible: 'Pothosを日陰に移しましょう'

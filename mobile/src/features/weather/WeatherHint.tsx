@@ -85,7 +85,7 @@ export function WeatherHint({
         <Button
           variant="secondary"
           title={t(status === 'place_not_found' ? 'weather.hint.fixRegion' : 'weather.hint.openRegion')}
-          onPress={() => router.push('/settings/household/edit')}
+          onPress={() => router.push({ pathname: '/households/edit', params: { householdId } })}
         />
       </View>
     </View>

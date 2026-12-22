@@ -1,0 +1,49 @@
+# 1台目（オーナー）：ホームの案内から市区町村に「あつい市」を入れると、天気のカードと屋外の植物への暑さの提案が出る。
+# Pothos の提案を見送ると消える（weather-advice 7.1。下準備の屋外の置き場所と Olive は run.sh が API で作る）
+appId: app.uchinokusa
+---
+# 地域に市区町村がないので、天気のカードはなく、オーナーには地域の案内が出る
+- extendedWaitUntil:
+    visible: '.*市区町村を入れると、天気にあわせた提案が出ます.*'
+    timeout: 20000
+- assertNotVisible:
+    id: 'weather-card'
+- tapOn: '地域を入れる'
+# 押せるのは、ラベルの下の値の行（未設定のときは「未設定 ›」）
+- tapOn: '未設定.*'
+- scrollUntilVisible:
+    element: '東京都'
+- tapOn: '東京都'
+- tapOn: '例：世田谷区'
+- inputText: 'あつい市'
+- hideKeyboard
+- tapOn: '保存'
+# 編集の画面はタブの外のモーダルなので、保存して閉じると、開いたホームに戻る（タブを押さなくても天気のカードが見える）
+- extendedWaitUntil:
+    visible: '保存しました'
+    timeout: 10000
+
+# 偽物の提供元は、あつい市に最高気温 36℃ の予報を返す。屋外の Olive と Pothos に暑さの提案が出る
+- extendedWaitUntil:
+    visible:
+      id: 'weather-card'
+    timeout: 20000
+- assertNotVisible: '.*市区町村を入れると、天気にあわせた提案が出ます.*'
+- tapOn: '提案.*'
+- extendedWaitUntil:
+    visible: 'Oliveを日陰に移しましょう'
+    timeout: 20000
+- assertVisible: 'Pothosを日陰に移しましょう'
+- assertVisible: '今日の最高気温は36℃の予報です.*'
+
+# Pothos の提案を見送ると、一覧から消える
+- tapOn:
+    text: '見送る'
+    below: 'Pothosを日陰に移しましょう'
+- extendedWaitUntil:
+    visible: '提案を見送りました'
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible: 'Pothosを日陰に移しましょう'
+    timeout: 10000
+- assertVisible: 'Oliveを日陰に移しましょう'

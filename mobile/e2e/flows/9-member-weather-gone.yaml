@@ -1,0 +1,8 @@
+# 2台目（家族）：開いたままのホームから天気のカードが消える。地域の案内はオーナーだけなので、家族には出ない
+appId: app.uchinokusa
+---
+- extendedWaitUntil:
+    notVisible:
+      id: 'weather-card'
+    timeout: 20000
+- assertNotVisible: '.*市区町村を入れると、天気にあわせた提案が出ます.*'

@@ -1,0 +1,37 @@
+# オーナーが、設定の「世帯の管理」から世帯の市区町村を変え、ホームに戻る（weather-advice 7.1）
+# OLD：今の市区町村（入力欄を押して消すため。空なら空のまま）、NEW：新しい市区町村（空なら消すだけ）
+appId: app.uchinokusa
+---
+# 前の回の「世帯の管理」が設定のタブに残っているので、2回押して設定のトップに戻す（選んでいるタブを押すと先頭に戻る）
+- tapOn: '設定'
+- tapOn: '設定'
+- tapOn: '世帯の管理.*'
+- tapOn: '編集'
+- extendedWaitUntil:
+    visible: '世帯の編集'
+    timeout: 10000
+# 入っていれば押して消し、空なら見本の文字（placeholder）を押す
+- runFlow:
+    when:
+      true: ${OLD != ''}
+    commands:
+      - tapOn: '${OLD}'
+      - eraseText: 20
+- runFlow:
+    when:
+      true: ${OLD == ''}
+    commands:
+      - tapOn: '例：世田谷区'
+- runFlow:
+    when:
+      true: ${NEW != ''}
+    commands:
+      - inputText: '${NEW}'
+- hideKeyboard
+- tapOn: '保存'
+# 保存して閉じると、開いた「世帯の管理」に戻る
+- extendedWaitUntil:
+    visible: '保存しました'
+    timeout: 10000
+- assertVisible: '編集'
+- tapOn: 'ホーム'
