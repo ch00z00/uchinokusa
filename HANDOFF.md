@@ -77,6 +77,7 @@
     - 寒さの規則（屋外で今日の最低気温 < 10℃）、冬の取り込みの警告（12〜2月の毎日。天気によらない）を足す。どちらも、植物マスタで「冬は室内で管理する」と出典で確かめた種類だけに出す
     - 屋外の助言（暑さ・風・寒さ・冬の警告）は、規則ごとに世帯に1件にまとめ、対象の植物を一覧で持つ。見送りは**メンバーごとの非表示**（見送った人の画面からだけ消える。閲覧者もできる）。冬の警告には「確認したので、この冬は再表示しない」を足す
     - 置き場所の変化（植物の置き場所・種類の変更、アーカイブ、置き場所の室内・屋外の変更、置き場所つきの登録）で、その場で助言を作り直す
+    - 8.1 の作り（2026-12-23）：`domain.Species.WinterIndoor`（true か nil。false は検証と DB の CHECK で入れない）、マイグレーション `00010_species_winter_indoor.sql`、`species.yaml` の `winter_indoor`（7種類。シェフレラは入れない）。**アプリへの影響**：種類の応答に `winterIndoor`（任意。true だけ）が増えた（`api/openapi.yaml`・`mobile/src/api/schema.d.ts` を更新済み）。**本番・ローカルの DB は、マイグレーションのあとに `seed` をかけ直すと値が入る**
     - **アプリへの影響（8.2 から。API はそのタスクで変える）**：暑さ・風の助言は `TodayList.plantAdvice` から新しい `TodayList.householdAdvice`（`{ suggestion, plants: [{ plantId, plantName }] }`）に移る。本文の i18n のパラメーターから `plantName` がなくなる。見送りの要求に任意の本文 `{ muteThisSeason }`、`Suggestion.mutableForSeason`、`Species.winterIndoor`、`Household.winterSeason` が増える。形は design.md の「API の取り決め」。**6.3 の表示と、7.1 の E2E の暑さの助言の手順は、8.2 のあとで 8.7 として直してほしい**（7.1 を今のまま仕上げると、8.2 で `plantAdvice` に暑さの助言が出なくなる）
   - **アプリへの連絡（7.1、2026-12-20）**：偽物の天気の提供元に「あつい市」を足した（上の「E2E 用の偽物の天気の提供元」）。7.1 の助言の確認は、世帯の市区町村を「あつい市」にし、屋外の置き場所に植物を置いて行う。天気を理由にしたスキップは、雨の規則（4.2）が保留のため 7.1 から外した（tasks.md の 7.1 に書いた）
   - 5.2 の作り：性能のテスト（`server/perf/api_test.go` の `addWeather`）に、予報と2年分の天気の助言を加えた。提案の表を丸ごと読んでいたので、未回答の提案の部分インデックス（`db/migrations/00009_suggestions_pending_index.sql`）を足した。今日やること一覧の p95 は約8ms（目標 300ms）

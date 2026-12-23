@@ -1381,6 +1381,10 @@ type Species struct {
 
 	// WaterTendency 水やりの量の傾向（`less`：乾かし気味、`moderate`：鉢土の表面が乾いたら、`more`：乾かさない）
 	WaterTendency *WaterTendency `json:"waterTendency,omitempty"`
+
+	// WinterIndoor 冬は室内で管理する種類か（weather-advice 要件10-4・11-6）。出典で確かめた種類だけ `true` で、わからない種類は項目がない（`false` は返さない）。
+	// 冬の期間に、この種類を屋外の置き場所に移そうとしたときの注意に使う
+	WinterIndoor *bool `json:"winterIndoor,omitempty"`
 }
 
 // Suggestion 助言プロバイダの提案。本文と理由は i18n のキーとパラメーターで、文言はアプリが引く

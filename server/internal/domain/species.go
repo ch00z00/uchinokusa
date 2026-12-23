@@ -27,6 +27,8 @@ type Species struct {
 	AirflowNeed   Level         // 風通しの必要性
 	WaterTendency WaterTendency // 水やりの量の傾向
 	OutdoorOK     *bool         // 春〜秋に屋外に出せるか
+	// WinterIndoor は、冬は室内で管理する種類か（weather-advice 要件10）。出典で確かめた種類だけ true で、わからなければ nil。false は使わない
+	WinterIndoor *bool
 
 	Care    SpeciesCare
 	Sources []SpeciesSource
@@ -80,6 +82,7 @@ const (
 	fieldAirflowNeed   = "airflow_need"
 	fieldWaterTendency = "water_tendency"
 	fieldOutdoorOK     = "outdoor_ok"
+	fieldWinterIndoor  = "winter_indoor"
 	fieldWatering      = "watering"
 	fieldRepotting     = "repotting"
 )
@@ -95,6 +98,7 @@ func (s Species) setFields() map[string]bool {
 		fieldAirflowNeed:   s.AirflowNeed != "",
 		fieldWaterTendency: s.WaterTendency != "",
 		fieldOutdoorOK:     s.OutdoorOK != nil,
+		fieldWinterIndoor:  s.WinterIndoor != nil,
 		fieldWatering:      s.Care.Watering != nil,
 		fieldRepotting:     len(s.Care.RepottingSuitableMonths) > 0,
 	}
@@ -121,6 +125,10 @@ func (s Species) Validate() error {
 	}
 	if t := s.MinTempC; t != nil && (*t < -30 || *t > 30) {
 		add("min_temp_c %v is out of range", *t)
+	}
+	// 「冬は室内でなくてよい」は出典にない値なので、false は入れない（weather-advice の設計「冬の警告とまとめた助言のデータ」）
+	if w := s.WinterIndoor; w != nil && !*w {
+		add("winter_indoor must be true or unset")
 	}
 	if w := s.Care.Watering; w != nil && strings.TrimSpace(w.Condition) == "" {
 		add("watering.condition is required")

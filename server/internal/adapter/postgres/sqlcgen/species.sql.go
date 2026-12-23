@@ -10,7 +10,7 @@ import (
 )
 
 const searchSpecies = `-- name: SearchSpecies :many
-SELECT id, name_ja, scientific_name, aliases, light_level, min_temp_c, humidity_level, airflow_need, water_tendency, outdoor_ok, recommended_care, attributes, created_at, updated_at, slug, search_text FROM species
+SELECT id, name_ja, scientific_name, aliases, light_level, min_temp_c, humidity_level, airflow_need, water_tendency, outdoor_ok, recommended_care, attributes, created_at, updated_at, slug, search_text, winter_indoor FROM species
 WHERE search_text LIKE $1::text
 ORDER BY strpos(search_text, $2::text), char_length(name_ja), name_ja
 LIMIT $3::integer
@@ -50,6 +50,7 @@ func (q *Queries) SearchSpecies(ctx context.Context, arg SearchSpeciesParams) ([
 			&i.UpdatedAt,
 			&i.Slug,
 			&i.SearchText,
+			&i.WinterIndoor,
 		); err != nil {
 			return nil, err
 		}
@@ -64,9 +65,9 @@ func (q *Queries) SearchSpecies(ctx context.Context, arg SearchSpeciesParams) ([
 const upsertSpecies = `-- name: UpsertSpecies :one
 INSERT INTO species (
   slug, name_ja, scientific_name, aliases, light_level, min_temp_c, humidity_level,
-  airflow_need, water_tendency, outdoor_ok, recommended_care, attributes, search_text
+  airflow_need, water_tendency, outdoor_ok, recommended_care, attributes, search_text, winter_indoor
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
 ON CONFLICT (slug) DO UPDATE SET
   name_ja          = EXCLUDED.name_ja,
@@ -78,6 +79,7 @@ ON CONFLICT (slug) DO UPDATE SET
   airflow_need     = EXCLUDED.airflow_need,
   water_tendency   = EXCLUDED.water_tendency,
   outdoor_ok       = EXCLUDED.outdoor_ok,
+  winter_indoor    = EXCLUDED.winter_indoor,
   recommended_care = EXCLUDED.recommended_care,
   attributes       = EXCLUDED.attributes,
   search_text      = EXCLUDED.search_text
@@ -98,6 +100,7 @@ type UpsertSpeciesParams struct {
 	RecommendedCare []byte
 	Attributes      []byte
 	SearchText      string
+	WinterIndoor    *bool
 }
 
 // slug が同じ行があれば上書きする。返す inserted は、新しく追加した行なら true になる
@@ -117,6 +120,7 @@ func (q *Queries) UpsertSpecies(ctx context.Context, arg UpsertSpeciesParams) (b
 		arg.RecommendedCare,
 		arg.Attributes,
 		arg.SearchText,
+		arg.WinterIndoor,
 	)
 	var inserted bool
 	err := row.Scan(&inserted)

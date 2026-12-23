@@ -24,6 +24,7 @@ type speciesYAML struct {
 	AirflowNeed             string        `yaml:"airflow_need"`
 	WaterTendency           string        `yaml:"water_tendency"`
 	OutdoorOK               *bool         `yaml:"outdoor_ok"`
+	WinterIndoor            *bool         `yaml:"winter_indoor"`
 	Watering                *wateringYAML `yaml:"watering"`
 	RepottingSuitableMonths []int         `yaml:"repotting_suitable_months"`
 	Sources                 []sourceYAML  `yaml:"sources"`
@@ -83,6 +84,7 @@ func (y speciesYAML) toDomain() (domain.Species, error) {
 		AirflowNeed:    domain.Level(y.AirflowNeed),
 		WaterTendency:  domain.WaterTendency(y.WaterTendency),
 		OutdoorOK:      y.OutdoorOK,
+		WinterIndoor:   y.WinterIndoor,
 		Care:           domain.SpeciesCare{RepottingSuitableMonths: y.RepottingSuitableMonths},
 	}
 	if w := y.Watering; w != nil {

@@ -172,6 +172,7 @@ type Species struct {
 	UpdatedAt       time.Time
 	Slug            string
 	SearchText      string
+	WinterIndoor    *bool
 }
 
 type Suggestion struct {

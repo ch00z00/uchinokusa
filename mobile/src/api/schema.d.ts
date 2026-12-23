@@ -1163,6 +1163,11 @@ export interface components {
             waterTendency?: components["schemas"]["WaterTendency"];
             /** @description 春〜秋に屋外に出せるか */
             outdoorOk?: boolean;
+            /**
+             * @description 冬は室内で管理する種類か（weather-advice 要件10-4・11-6）。出典で確かめた種類だけ `true` で、わからない種類は項目がない（`false` は返さない）。
+             *     冬の期間に、この種類を屋外の置き場所に移そうとしたときの注意に使う
+             */
+            winterIndoor?: boolean;
         };
         /**
          * @description 窓の向き（8方位）。屋外の場合は、その場所が面している向き。値は今後も追加されうるため、アプリは知らない値を「未設定」として扱う

@@ -2,6 +2,7 @@ package seedfile_test
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,6 +35,20 @@ func TestParseSpecies_EmbeddedSeed(t *testing.T) {
 	if withCare < 10 {
 		t.Errorf("species with sourced care = %d, want at least 10", withCare)
 	}
+
+	// 冬は室内で管理する（weather-advice 要件10-4、タスク 8.1）：出典に「冬は室内に取り込みます」
+	// 「冬は室内に置きます」「冬は室内の明るい場所で…冬越し」とある種類だけ。シェフレラは
+	// 「東京以西なら冬でも戸外で冬越しする」とあるので入れない
+	var winterIndoor []string
+	for _, s := range list {
+		if s.WinterIndoor != nil {
+			winterIndoor = append(winterIndoor, s.Slug)
+		}
+	}
+	want := []string{"monstera-deliciosa", "epipremnum-aureum", "sansevieria", "pachira-glabra", "ficus-microcarpa", "ficus-benjamina", "ficus-lyrata"}
+	if !slices.Equal(winterIndoor, want) {
+		t.Errorf("winter_indoor species = %v, want %v", winterIndoor, want)
+	}
 }
 
 func TestParseSpecies(t *testing.T) {
@@ -47,6 +62,7 @@ func TestParseSpecies(t *testing.T) {
   light_level: high
   min_temp_c: 5
   outdoor_ok: true
+  winter_indoor: true
   watering:
     condition: 鉢土の表面が乾いてから
     winter: 乾かし気味に
@@ -55,7 +71,7 @@ func TestParseSpecies(t *testing.T) {
     - url: https://example.com/gajumaru
       title: ガジュマルの育て方
       accessed_on: 2026-11-03
-      fields: [light_level, min_temp_c, outdoor_ok, watering, repotting]
+      fields: [light_level, min_temp_c, outdoor_ok, winter_indoor, watering, repotting]
       quote: 冬は5℃以上
 - slug: ficus-umbellata
   name_ja: フィカス・ウンベラータ
@@ -71,7 +87,8 @@ func TestParseSpecies(t *testing.T) {
 	if g.Slug != "ficus-microcarpa" || g.NameJa != "ガジュマル" || g.ScientificName != "Ficus microcarpa" || len(g.Aliases) != 1 {
 		t.Errorf("names = %+v", g)
 	}
-	if g.LightLevel != domain.LevelHigh || g.MinTempC == nil || *g.MinTempC != 5 || g.OutdoorOK == nil || !*g.OutdoorOK {
+	if g.LightLevel != domain.LevelHigh || g.MinTempC == nil || *g.MinTempC != 5 || g.OutdoorOK == nil || !*g.OutdoorOK ||
+		g.WinterIndoor == nil || !*g.WinterIndoor {
 		t.Errorf("properties = %+v", g)
 	}
 	if g.Care.Watering == nil || g.Care.Watering.Winter != "乾かし気味に" || len(g.Care.RepottingSuitableMonths) != 5 {
@@ -80,7 +97,7 @@ func TestParseSpecies(t *testing.T) {
 	if src := g.Sources[0]; src.AccessedOn != (civil.Date{Year: 2026, Month: 11, Day: 3}) || src.Quote != "冬は5℃以上" {
 		t.Errorf("source = %+v", src)
 	}
-	if u := list[1]; u.LightLevel != "" || u.MinTempC != nil || u.Care.Watering != nil {
+	if u := list[1]; u.LightLevel != "" || u.MinTempC != nil || u.WinterIndoor != nil || u.Care.Watering != nil {
 		t.Errorf("names-only species has properties: %+v", u)
 	}
 }

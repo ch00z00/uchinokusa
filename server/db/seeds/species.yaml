@@ -12,6 +12,9 @@
 # - airflow_need：「風通しのよい場所に置く」→ high
 # - water_tendency：「乾かし気味に管理」→ less、「鉢土の表面が乾いたら」→ moderate、「乾かさない」→ more
 # - outdoor_ok：「春から秋は戸外に置ける」→ true
+# - winter_indoor：「冬は室内に取り込みます」「冬は室内に置きます」「冬は室内の明るい場所で…冬越し」→ true
+#   「冬でも戸外で冬越しする」とある種類や、書かれていない種類には書かない。false は使わない
+#   （weather-advice の寒さの助言・冬の警告に使う。docs/decisions/0042）
 # - repotting_suitable_months：適期の月。「5月中旬から」のように月の途中から始まる場合も、その月を含める
 #   避ける時期は出典に書かれていないことが多いため、既定値（11〜2月。docs/decisions/0037）から適期の月を除いたものを使う
 
@@ -25,6 +28,7 @@
   airflow_need: high
   water_tendency: moderate
   outdoor_ok: true
+  winter_indoor: true
   watering:
     condition: 鉢土の表面が乾いてきたら
   repotting_suitable_months: [5, 6, 7, 8, 9]
@@ -32,7 +36,7 @@
     - url: https://www.shuminoengei.jp/m-pc/a-page_p_detail/target_plant_code-79/target_tab-2
       title: モンステラの育て方・栽培方法｜植物図鑑｜みんなの趣味の園芸（NHK出版）
       accessed_on: 2026-11-03
-      fields: [light_level, airflow_need, water_tendency, outdoor_ok, watering, repotting]
+      fields: [light_level, airflow_need, water_tendency, outdoor_ok, winter_indoor, watering, repotting]
       quote: >-
         できるだけ日光に当てたほうが、しっかりした株に育ちます。／風通しのよい場所に置き、／
         年間を通して鉢土の表面が乾いてきたら水を与えれば十分です。／
@@ -46,6 +50,7 @@
   humidity_level: high
   water_tendency: moderate
   outdoor_ok: true
+  winter_indoor: true
   watering:
     condition: 鉢土の表面が乾いてきたら
     winter: 乾かし気味に管理する
@@ -54,7 +59,7 @@
     - url: https://www.shuminoengei.jp/m-pc/a-page_p_detail/target_plant_code-78/target_tab-2
       title: ポトスの育て方・栽培方法｜植物図鑑｜みんなの趣味の園芸（NHK出版）
       accessed_on: 2026-11-03
-      fields: [light_level, humidity_level, water_tendency, outdoor_ok, watering, repotting]
+      fields: [light_level, humidity_level, water_tendency, outdoor_ok, winter_indoor, watering, repotting]
       quote: >-
         春から秋までは半日陰に置き、冬は光線によく当てます。／多湿を好むので、年間を通してこまめに葉水を与えます。／
         鉢土の表面が乾いてきたら水を与えます。冬は乾かし気味に管理します。／
@@ -68,6 +73,7 @@
   airflow_need: high
   water_tendency: less
   outdoor_ok: true
+  winter_indoor: true
   watering:
     condition: 鉢土が乾いたら
     winter: 鉢土を乾燥させ、休眠させる（トリファスキアタの園芸品種）
@@ -76,7 +82,7 @@
     - url: https://www.shuminoengei.jp/m-pc/a-page_p_detail/target_plant_code-75/target_tab-2
       title: サンセベリアの育て方・栽培方法｜植物図鑑｜みんなの趣味の園芸（NHK出版）
       accessed_on: 2026-11-03
-      fields: [light_level, airflow_need, water_tendency, outdoor_ok, watering, repotting]
+      fields: [light_level, airflow_need, water_tendency, outdoor_ok, winter_indoor, watering, repotting]
       quote: >-
         できるだけ日当たりのよい場所に置き、乾かし気味に管理します。／風通しのよい場所に置き、／
         春から秋は、鉢土が乾いたら水を与えます。／冬は、トリファスキアタの園芸品種は鉢土を乾燥させ、休眠状態にします。／
@@ -89,6 +95,7 @@
   light_level: high
   water_tendency: moderate
   outdoor_ok: true
+  winter_indoor: true
   watering:
     condition: 鉢土の表面が乾いてきたら
   repotting_suitable_months: [5, 6, 7, 8, 9]
@@ -96,7 +103,7 @@
     - url: https://www.shuminoengei.jp/m-pc/a-page_p_detail/target_plant_code-77/target_tab-2
       title: パキラの育て方・栽培方法｜植物図鑑｜みんなの趣味の園芸（NHK出版）
       accessed_on: 2026-11-03
-      fields: [light_level, water_tendency, outdoor_ok, watering, repotting]
+      fields: [light_level, water_tendency, outdoor_ok, winter_indoor, watering, repotting]
       quote: >-
         できるだけ日光に当てたほうがしっかりした株に育ちます。／
         年間を通して、鉢土の表面が乾いてきたら水を与えれば十分です。／
@@ -109,6 +116,7 @@
   min_temp_c: 5
   water_tendency: moderate
   outdoor_ok: true
+  winter_indoor: true
   watering:
     condition: 鉢土の表面が乾いてから
   repotting_suitable_months: [5, 6, 7, 8, 9]
@@ -116,7 +124,7 @@
     - url: https://www.shuminoengei.jp/m-pc/a-page_p_detail/target_plant_code-1045/target_tab-2
       title: ガジュマルの育て方・栽培方法｜植物図鑑｜みんなの趣味の園芸（NHK出版）
       accessed_on: 2026-11-03
-      fields: [light_level, min_temp_c, water_tendency, outdoor_ok, watering, repotting]
+      fields: [light_level, min_temp_c, water_tendency, outdoor_ok, winter_indoor, watering, repotting]
       quote: >-
         春から秋は屋外の日当たりのよい場所で育てるのが理想的です。／冬は室内の明るい場所で5℃以上保つようにしてください。／
         鉢土の表面が乾いてから水やりします。／小鉢は1～2年に1回、大鉢は2～3年に1回、5月から9月に植え替えてください。
@@ -189,6 +197,7 @@
   light_level: high
   water_tendency: moderate
   outdoor_ok: true
+  winter_indoor: true
   watering:
     condition: 鉢土の表面が乾いてきたら
     winter: 乾かし気味にする
@@ -197,7 +206,7 @@
     - url: https://www.shuminoengei.jp/m-pc/a-page_p_detail/target_plant_code-128/target_tab-2
       title: ベンジャミンゴムノキ（フィカス・ベンジャミナ）の育て方・栽培方法｜植物図鑑｜みんなの趣味の園芸（NHK出版）
       accessed_on: 2026-11-03
-      fields: [light_level, water_tendency, outdoor_ok, watering, repotting]
+      fields: [light_level, water_tendency, outdoor_ok, winter_indoor, watering, repotting]
       quote: >-
         明るい日陰でも育ちますが、株をしっかり育てるには、できるだけ日当たりのよい場所に置き／
         春から秋は鉢土の表面が乾いてきたら与え／冬は乾かし気味にします。／
@@ -211,6 +220,7 @@
   min_temp_c: 5
   water_tendency: moderate
   outdoor_ok: true
+  winter_indoor: true
   watering:
     condition: 鉢土の表面が乾いたら
     winter: 乾かし気味に管理する
@@ -219,7 +229,7 @@
     - url: https://www.shuminoengei.jp/m-pc/a-page_p_detail/target_plant_code-1220/target_tab-2
       title: カシワバゴムノキ（フィカス・リラータ）の育て方・栽培方法｜植物図鑑｜みんなの趣味の園芸（NHK出版）
       accessed_on: 2026-11-03
-      fields: [light_level, min_temp_c, water_tendency, outdoor_ok, watering, repotting]
+      fields: [light_level, min_temp_c, water_tendency, outdoor_ok, winter_indoor, watering, repotting]
       quote: >-
         春から秋は戸外の日当たりのよい場所で育てると株姿が引き締まります。／
         冬は室内の明るい場所で、5℃以上を保って冬越しさせます。／鉢土の表面が乾いたら水やりします。／

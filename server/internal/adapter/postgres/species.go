@@ -159,6 +159,7 @@ func toUpsertSpeciesParams(s domain.Species) (sqlcgen.UpsertSpeciesParams, error
 		AirflowNeed:     nullIfEmpty(string(s.AirflowNeed)),
 		WaterTendency:   nullIfEmpty(string(s.WaterTendency)),
 		OutdoorOk:       s.OutdoorOK,
+		WinterIndoor:    s.WinterIndoor,
 		RecommendedCare: careJSON,
 		Attributes:      attrsJSON,
 		SearchText:      s.SearchText(),
@@ -187,6 +188,7 @@ func toDomainSpecies(row sqlcgen.Species) (domain.Species, error) {
 		AirflowNeed:    domain.Level(emptyIfNull(row.AirflowNeed)),
 		WaterTendency:  domain.WaterTendency(emptyIfNull(row.WaterTendency)),
 		OutdoorOK:      row.OutdoorOk,
+		WinterIndoor:   row.WinterIndoor,
 	}
 	s.Care = care.toDomain()
 	for _, src := range attrs.Sources {

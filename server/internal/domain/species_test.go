@@ -81,6 +81,21 @@ func TestSpecies_Validate(t *testing.T) {
 		{name: "出典の題名がない", modify: func(s *domain.Species) { s.Sources[0].Title = "" }, wantErr: "title"},
 		{name: "出典の確認日がない", modify: func(s *domain.Species) { s.Sources[0].AccessedOn = civil.Date{} }, wantErr: "accessed_on"},
 		{name: "出典の fields に知らない項目", modify: func(s *domain.Species) { s.Sources[0].Fields = append(s.Sources[0].Fields, "color") }, wantErr: "color"},
+		// 冬は室内で管理する（weather-advice 要件10-4）：出典で確かめた種類だけ true にし、false は使わない
+		{name: "冬は室内で管理するに出典がある", modify: func(s *domain.Species) {
+			v := true
+			s.WinterIndoor = &v
+			s.Sources[0].Fields = append(s.Sources[0].Fields, "winter_indoor")
+		}},
+		{name: "冬は室内で管理するに出典がない", modify: func(s *domain.Species) { v := true; s.WinterIndoor = &v }, wantErr: "winter_indoor has no source"},
+		{name: "冬は室内で管理するが false", modify: func(s *domain.Species) {
+			v := false
+			s.WinterIndoor = &v
+			s.Sources[0].Fields = append(s.Sources[0].Fields, "winter_indoor")
+		}, wantErr: "winter_indoor must be true or unset"},
+		{name: "出典に冬は室内で管理するを挙げたのに値がない", modify: func(s *domain.Species) {
+			s.Sources[0].Fields = append(s.Sources[0].Fields, "winter_indoor")
+		}, wantErr: "winter_indoor is listed in a source but not set"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

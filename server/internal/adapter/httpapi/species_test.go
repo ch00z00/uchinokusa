@@ -25,7 +25,7 @@ func (f *fakeSpeciesService) Search(_ context.Context, q string) ([]domain.Speci
 	minTemp, outdoor := 5.0, true
 	return []domain.Species{
 		{ID: uuid.MustParse("01920000-0000-7000-8000-0000000000e1"), NameJa: "ガジュマル", ScientificName: "Ficus microcarpa",
-			LightLevel: domain.LevelHigh, MinTempC: &minTemp, WaterTendency: domain.WaterModerate, OutdoorOK: &outdoor},
+			LightLevel: domain.LevelHigh, MinTempC: &minTemp, WaterTendency: domain.WaterModerate, OutdoorOK: &outdoor, WinterIndoor: &outdoor},
 		{ID: uuid.MustParse("01920000-0000-7000-8000-0000000000e2"), NameJa: "フィカス・ウンベラータ"},
 	}, nil
 }
@@ -45,7 +45,7 @@ func TestSearchSpecies(t *testing.T) {
 	}
 	// 性質がわからない項目は、null ではなく項目ごと省く。別名がなくても [] にする
 	const want = `{"species":[` +
-		`{"aliases":[],"id":"01920000-0000-7000-8000-0000000000e1","lightLevel":"high","minTempC":5,"nameJa":"ガジュマル","outdoorOk":true,"scientificName":"Ficus microcarpa","waterTendency":"moderate"},` +
+		`{"aliases":[],"id":"01920000-0000-7000-8000-0000000000e1","lightLevel":"high","minTempC":5,"nameJa":"ガジュマル","outdoorOk":true,"scientificName":"Ficus microcarpa","waterTendency":"moderate","winterIndoor":true},` +
 		`{"aliases":[],"id":"01920000-0000-7000-8000-0000000000e2","nameJa":"フィカス・ウンベラータ"}` +
 		"]}\n"
 	if got := rec.Body.String(); got != want {

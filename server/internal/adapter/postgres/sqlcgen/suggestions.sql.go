@@ -138,7 +138,7 @@ func (q *Queries) GetAdviceLocation(ctx context.Context, arg GetAdviceLocationPa
 }
 
 const getAdviceSpecies = `-- name: GetAdviceSpecies :one
-SELECT id, name_ja, scientific_name, aliases, light_level, min_temp_c, humidity_level, airflow_need, water_tendency, outdoor_ok, recommended_care, attributes, created_at, updated_at, slug, search_text FROM species WHERE id = $1
+SELECT id, name_ja, scientific_name, aliases, light_level, min_temp_c, humidity_level, airflow_need, water_tendency, outdoor_ok, recommended_care, attributes, created_at, updated_at, slug, search_text, winter_indoor FROM species WHERE id = $1
 `
 
 // プロバイダに渡す、植物マスタの種類
@@ -162,6 +162,7 @@ func (q *Queries) GetAdviceSpecies(ctx context.Context, id uuid.UUID) (Species, 
 		&i.UpdatedAt,
 		&i.Slug,
 		&i.SearchText,
+		&i.WinterIndoor,
 	)
 	return i, err
 }

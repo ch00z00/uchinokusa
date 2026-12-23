@@ -757,10 +757,10 @@ CREATE TABLE weather_forecasts (
 - **天気の状態を列に持つ理由**：「見つからない」と「引き直しを待っている」は地域だけからは決まらないので、状態を保存する。`region_incomplete` も保存し、状態の出どころを1つにする（地域の保存と同じトランザクションで改める）。
 - **提案**：`suggestions` は変えない。天気の助言は `provider_id='weather.v1'`、`valid_from = valid_until = 今日` で保存する。
 
-### 冬の警告とまとめた助言のデータ（2026-12-22 追加・12-23 改訂、マイグレーション `00010`）
+### 冬の警告とまとめた助言のデータ（2026-12-22 追加・12-23 改訂、マイグレーション `00010`（植物マスタの列、タスク 8.1）と `00011`（まとめた助言と非表示、タスク 8.2））
 ```sql
--- 植物マスタ：冬は室内で管理する種類か。出典で確かめた種類だけ true。わからなければ NULL（false は使わない）
-ALTER TABLE species ADD COLUMN winter_indoor boolean;
+-- 植物マスタ：冬は室内で管理する種類か。出典で確かめた種類だけ true。わからなければ NULL（false は CHECK で入れられない）
+ALTER TABLE species ADD COLUMN winter_indoor boolean CHECK (winter_indoor IS NOT FALSE);
 
 -- まとめた助言の対象の植物
 CREATE TABLE suggestion_targets (
@@ -782,7 +782,7 @@ CREATE TABLE advice_hides (
   FOREIGN KEY (plant_id, household_id) REFERENCES plants (id, household_id) ON DELETE CASCADE
 );
 ```
-- **winter_indoor の値**：植物マスタの出典（みんなの趣味の園芸）の「冬は室内に取り込みます」「冬は室内に置きます」「冬は室内の明るい場所で…冬越し」を根拠に true にする。シェフレラ（「東京以西なら冬でも戸外で冬越しする」）は NULL。`species.yaml` の検証の決まり（値を入れた項目は、どれかの出典の `fields` に挙げる）に乗せる
+- **winter_indoor の値**：植物マスタの出典（みんなの趣味の園芸）の「冬は室内に取り込みます」「冬は室内に置きます」「冬は室内の明るい場所で…冬越し」を根拠に true にする（タスク 8.1 の結果：モンステラ・ポトス・サンセベリア・パキラ・ガジュマル・ベンジャミン・カシワバゴムノキの7種類）。シェフレラ（「東京以西なら冬でも戸外で冬越しする」）は NULL。`species.yaml` の検証の決まり（値を入れた項目は、どれかの出典の `fields` に挙げる）に乗せる
 - **false を使わない理由**：今の規則は「true なら出す」だけで、false と NULL を分ける使い道がない。出典にない「室内でなくてよい」を値にしないため
 - **household_id を持つ理由**：世帯の条件で読むことを、ほかの世帯のデータの表と同じにするため
 - **世帯を抜けたメンバー**：`advice_hides` の行は残るが、世帯のデータとして読まれないので害はない（同じ世帯に戻れば、その冬の非表示が戻る）

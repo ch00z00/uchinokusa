@@ -3,9 +3,9 @@
 -- （PostgreSQL では、追加したばかりの行の xmax は 0 になる。上書きした行は 0 ではない）
 INSERT INTO species (
   slug, name_ja, scientific_name, aliases, light_level, min_temp_c, humidity_level,
-  airflow_need, water_tendency, outdoor_ok, recommended_care, attributes, search_text
+  airflow_need, water_tendency, outdoor_ok, recommended_care, attributes, search_text, winter_indoor
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
 ON CONFLICT (slug) DO UPDATE SET
   name_ja          = EXCLUDED.name_ja,
@@ -17,6 +17,7 @@ ON CONFLICT (slug) DO UPDATE SET
   airflow_need     = EXCLUDED.airflow_need,
   water_tendency   = EXCLUDED.water_tendency,
   outdoor_ok       = EXCLUDED.outdoor_ok,
+  winter_indoor    = EXCLUDED.winter_indoor,
   recommended_care = EXCLUDED.recommended_care,
   attributes       = EXCLUDED.attributes,
   search_text      = EXCLUDED.search_text

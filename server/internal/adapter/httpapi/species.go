@@ -45,6 +45,7 @@ func toSpecies(s domain.Species) oapi.Species {
 		AirflowNeed:    omitEmptyAs[oapi.Level](s.AirflowNeed),
 		WaterTendency:  omitEmptyAs[oapi.WaterTendency](s.WaterTendency),
 		OutdoorOk:      s.OutdoorOK,
+		WinterIndoor:   s.WinterIndoor,
 	}
 }
 
