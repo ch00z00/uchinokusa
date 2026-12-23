@@ -236,6 +236,14 @@ flowchart TD
 | 9.3、9.4 | 権限の検証・位置を公開しない | Authorizer、`Household.location` に座標を返さない | — |
 | 9.5 | 項目の追加だけ | `api/openapi.yaml` | — |
 | 9.6 | 日本語・i18n のキー | WeatherAdvisor（`messageKey`）、アプリ | — |
+| 6.1、6.5、6.6 | 寒さの助言（冬は室内で管理する種類だけ・冬の期間は出さない） | WeatherAdvisor（`cold_outdoor`）、WeatherRules（`ColdOutdoorC`）、植物マスタ（`winter_indoor`） | `advisor.Advisor` |
+| 10.1〜10.3 | 冬の期間の取り込みの警告 | WinterAdvisor、`domain.WinterSeason` | `TodayList.plantAdvice` |
+| 10.4 | 植物マスタの「冬は室内で管理する」と出典 | `species.winter_indoor`、`db/seeds/species.yaml` | — |
+| 10.5、11.1、11.3 | 規則ごとに世帯に1件にまとめる | SuggestionService（まとめた助言）、`suggestion_targets` | `TodayList.householdAdvice` |
+| 10.6、10.7、11.2、11.4 | メンバーごとの非表示・この冬は再表示しない | SuggestionService、`advice_hides`、Authorizer（`ActionAdviceHide`） | `POST /suggestions/{sid}/dismiss` の `muteThisSeason`、`Suggestion.mutableForSeason` |
+| 11.5 | 置き場所の変化で作り直す | `TriggerPlacementChanged`、PlantService、LocationService | 変更通知 |
+| 11.6 | 編集画面の注意 | アプリ | `Species.winterIndoor`、`Household.winterSeason` |
+| 10.8、10.9 | 通知を増やさない・理由 | WinterAdvisor（`reasonParams`）、アプリ | — |
 
 ## コンポーネントとインターフェース
 
@@ -460,20 +468,56 @@ type WeatherAdvice interface {
 | `sun_window` | 室内 | 窓際（`near`）・日差しを受けやすい向き・遮光なしで、日差しの強さ ≥ しきい値、かつ種類の好む光が `high` でない | do・info（窓際から離す／レースカーテン越しに） | なし |
 | `sun_window_unknown` | 室内 | 窓の向き・距離・遮光のどれかが未入力で、日差しの強さ ≥ しきい値 | conditional（直射日光が当たる場所なら） | なし |
 | `sun_outdoor` | 屋外 | 種類の好む光が `low`、日差しの強さ ≥ しきい値 | do・info（日陰に移す） | なし |
-| `cold_outdoor` | 屋外 | 今日・明日の最低気温 ≤ 種類の最低温度 ＋ 余裕のしきい値 | do・info（室内に取り込む） | なし |
+| `cold_outdoor` | 屋外 | 種類が「冬は室内で管理する」（`winter_indoor`）で、冬の期間ではなく、今日の最低気温 < 寒さのしきい値（2026-12-22 改訂） | do・info（室内に取り込む） | なし |
 | `cold_window` | 室内 | 窓際で、今日・明日の最低気温 ≤ 窓際の冷え込みのしきい値 | conditional（夜は窓際から離す） | なし |
 | `heat_outdoor` | 屋外 | 最高気温 > 暑さのしきい値 | do・info（日陰に移す・水切れに注意） | なし |
 | `wind_outdoor` | 屋外 | 最大の風速（平均風速） ≥ 風のしきい値 | do・info（風の当たらない場所へ） | なし |
 
 - **今使う規則**（タスク 3.1 の結果。`docs/decisions/0041`）：数値の出典が見つかったのは、`heat_outdoor`（35℃）と `wind_outdoor`（15 m/s）だけである。ほかの8つの規則は、しきい値を nil にして出さない。出典が見つかったら、判断の記録を足して値を入れる
-- **値のない規則は作らない**（2026-12-19、ユーザーと決めた）：値のない規則は本番で動かず、出典の書き方（「土や様子を見て判断する」）によっては規則の形も変わるため、出典が見つかるまで作らない。タスク 4.2（水やり）・4.3（日差し）と、4.4 の寒さの2つの規則（`cold_outdoor`・`cold_window`）は保留にする。表と WeatherRules の項目は、出典が見つかったときのために残す
+- **寒さの規則を足す**（2026-12-22、ユーザーと決めた。`docs/decisions/0042`）：`cold_outdoor` を「今日の最低気温 < 10℃」で作る（タスク 8.2）。出典（米国の大学の園芸の情報）は観葉植物についての文なので、植物マスタで「冬は室内で管理する」と確かめた種類だけに出す。種類が未設定・植物マスタにない・寒さに強い種類（シェフレラなど）には出さない。冬の期間（12〜2月）は、冬の警告（WinterAdvisor）が同じ行動を毎日示すので出さない。明日の予報は見ない（出典の文は「夜の気温が下がったら」で、今日やることへの助言は今日だけ有効なため）
+- **値のない規則は作らない**（2026-12-19、ユーザーと決めた）：値のない規則は本番で動かず、出典の書き方（「土や様子を見て判断する」）によっては規則の形も変わるため、出典が見つかるまで作らない。タスク 4.2（水やり）・4.3（日差し）と、4.4 の寒さの2つの規則（`cold_outdoor`・`cold_window`）は保留にする（`cold_outdoor` は 2026-12-22 に出典が見つかり、タスク 8.2 で作る。`cold_window` は保留のまま）。表と WeatherRules の項目は、出典が見つかったときのために残す
 - **暑さは「>」**：出典の「35℃を超える」に合わせ、ほかの規則（「≥」）と違って、しきい値ちょうどでは出さない
 - **風は平均風速**：出典（気象庁の予報用語）が平均風速の区分なので、瞬間風速（`GustMaxMS`）ではなく、予報の最大の風速（`WindMaxMS`）と比べる
 
-- **出さない場合**：置き場所が未設定（要件4-5）、規則のしきい値または出典がない（要件8-2）、予報に必要な項目がない（判断1のトレードオフ）、種類の耐寒性がない（`cold_outdoor`、要件6-5）。
+- **出さない場合**：置き場所が未設定（要件4-5）、規則のしきい値または出典がない（要件8-2）、予報に必要な項目がない（判断1のトレードオフ）、種類が「冬は室内で管理する」と確かめられていない、または冬の期間である（`cold_outdoor`、要件6-5・6-6）。
 - **外の雨と室内**：室内の植物には、外の降水を理由にした `avoid` を作らない（要件4-4）。
 - **水やりの傾向**（要件4-6）：`humidity_check_soil` の湿度の上下のしきい値を、植物マスタの水やりの傾向（`less`／`moderate`／`more`）ごとに持てるようにする。値と出典がなければ、傾向によらない値を使う。
 - **日差しを受けやすい向き**：南・南東・南西・西（北半球）。南半球では北・北東・北西・西にする（MVP の `Hemisphere` を使う）。この向きの決め方も、WeatherRules に出典とともに持つ。日差しの規則は出典が見つかるまで使わないので（0041）、向きの項目は、日差しの値を入れるときに足す。
+
+#### WinterAdvisor（`internal/advisor/winter.go`、2026-12-22 追加・12-23 改訂、要件10）
+- **ID**：`winter.v1`。天気の予報を使わないので、WeatherAdvisor とは分ける（世帯の地域が未設定・予報が取れない世帯にも出すため）
+- **きっかけ**：`daily` と `placement_changed`（新設。下の「置き場所の変化」）
+- **規則**（`winter_indoor`、ひとつだけ）：今日が冬の期間で、置き場所が屋外で、種類が「冬は室内で管理する」（`Species.WinterIndoor` が true）なら、その植物をあてはまる植物とする。まとめ方は下の「まとめた助言」で、1件の提案にする
+  - 種類・行動：do・info（冬は室内に取り込む）。対象のタスクはない
+  - 文言のキーは `winter.winter_indoor`、理由は `winter.winter_indoor.reason`（パラメーター `seasonStart`・`seasonEnd`、月の数字）。植物名は文言に入れず、アプリが対象の植物の一覧で示す
+- **冬の期間**（`domain.WinterSeason(today, hemisphere) (start, end civil.Date, ok bool)`）：北半球は12月1日〜2月末日（気象庁「時に関する用語」の「冬：12月から２月までの期間。」）、南半球は6月1日〜8月31日（北半球の定義を半年ずらしたもので、出典の値ではなく暦の読み替え）。世帯の半球は MVP の `Hemisphere` を使う
+- **冬の期間の寒さの規則**：WeatherAdvisor の `cold_outdoor` は、冬の期間は出さない（要件6-6）
+
+#### まとめた助言（`internal/app/suggestion.go`、2026-12-23 追加、要件11-1・11-3）
+- **対象**：タスクに結びつかない屋外の規則（`heat_outdoor`・`wind_outdoor`・`cold_outdoor`・`winter_indoor`）。プロバイダは、これまでどおり植物ごとに提案を返し、提案に**まとめの鍵**（`GroupKey`、例 `weather:heat_outdoor`・`winter:winter_indoor`）をつける。鍵のない提案（植え替え、タスクへの助言）は、これまでどおり植物ごとに保存する
+- **保存**：SuggestionService が、同じ鍵の提案を、世帯に1件（`plant_id` は空、重複防止のキーは `{まとめの鍵}:{日付}`）にまとめ、あてはまる植物を `suggestion_targets` に入れる。理由のパラメーター（予報の値・しきい値・冬の期間）は世帯で同じなので、1件に1つ持つ
+- **作り直し**：まとめの鍵を持つプロバイダは、きっかけが1つの植物の変化でも、世帯の全部の植物で評価する（`EvaluateHousehold`）。その日の1件を残したまま、あてはまる植物を入れ替える。あてはまる植物がなくなったら、1件を撤回する（`expired`）。植物が変わったら `suggestion` の変更通知を送る
+- **世帯の状態は「見送り」にしない**：まとめた提案の `status` は `pending` か `expired` だけで、見送りはメンバーごとの非表示で表す（下）。このため、「見送った提案は作り直さない」の決まり（`ON CONFLICT ... WHERE status='expired'`）とぶつからない
+- **今日やること一覧**：まとめた提案は `TodayList.householdAdvice` で返す（`plantAdvice` からは除く）。対象の植物から、アーカイブした植物と、**一覧を読むメンバー**が非表示にした植物を除く。植物が残らない提案は返さない
+
+#### メンバーごとの非表示（`internal/app/suggestion.go`、2026-12-23 追加、要件10-6・10-7・11-2〜11-4）
+- **非表示**：まとめた提案の見送り（`POST /suggestions/{sid}/dismiss`）は、提案の状態を変えず、見送ったメンバーについて、その時点の対象の植物を `advice_hides` に（メンバー、植物、まとめの鍵、非表示の最後の日 = 今日）で書く。ほかのメンバーの画面は変わらない
+- **この冬は再表示しない**：要求の本文 `{ "muteThisSeason": true }` なら、非表示の最後の日を、その冬の最後の日にする。受け付けるのは冬の警告（`winter:winter_indoor`）だけで、ほかの提案に true を送ると `400 mute_not_supported`。すでに行があれば、最後の日を遅いほうにする
+- **植物ごとに持つ理由**：同じ日に対象の植物が増えたら、増えた植物だけが見送ったメンバーにも出て、減ったときは何も出ない（要件11-3）。次の冬は、最後の日を過ぎているので、また出る
+- **権限**：まとめた提案の非表示は、閲覧者を含む世帯の全員ができる（新しい操作 `ActionAdviceHide`）。世帯の記録もほかのメンバーの画面も変えないため。まとめない提案（植え替え・タスクへの助言）の見送りは、これまでどおり編集者以上で、世帯で1つの状態
+- **応答**：見送ったメンバーから見た提案（非表示を除いた対象の植物。空になりうる）を返す
+- **変更通知**：世帯に `suggestion` の変更通知を送る。ほかのメンバーは取り直しても表示が変わらず、見送ったメンバーのほかの端末は表示がそろう
+- **取り消し**：再表示しないを取り消す操作は作らない（次の冬に戻るため。必要になれば backlog）
+- 応答の `Suggestion` に `mutableForSeason: boolean` を加える（冬の警告なら true）。アプリは true のときだけ「確認したので、この冬は再表示しない」のチェックボックスを出す
+
+#### 置き場所の変化（2026-12-23 追加、要件11-5）
+- **きっかけ** `TriggerPlacementChanged = "placement_changed"` を足す。WeatherAdvisor と WinterAdvisor が受け取る
+- **呼ぶところ**：植物の登録（置き場所つき）、植物の変更で置き場所か種類が変わったとき、アーカイブ・アーカイブから戻したとき、置き場所の変更で室内・屋外が変わったとき。いずれも保存のあとに、世帯をまとめて評価する（これまでの登録時の評価と同じく、評価の失敗は記録だけして、保存の応答は失敗にしない）
+- **天気の助言**：置き場所の変化でも、保存済みの予報で作り直す（天気の提供元は呼ばない）
+
+#### 編集画面の注意（アプリ、2026-12-23 追加、要件11-6）
+- 種類の応答に `winterIndoor?: boolean`、世帯の応答に `winterSeason: boolean`（世帯のタイムゾーンの今日が冬の期間か）を加える
+- アプリは、植物の編集・登録で、`winterSeason` が true で、種類の `winterIndoor` が true で、屋外の置き場所を選んだとき、保存の前に注意を出す。保存は止めない
 
 #### WeatherRules（`internal/advisor/weather_rules.go`）
 - **責務**：天気の助言に使う園芸の値を、出典つきで1か所にまとめる（要件8-1・8-3）。
@@ -500,7 +544,7 @@ type WeatherRules struct {
     HumidityHighPc      map[domain.WaterTendency]*Threshold // 土が乾きにくいとする湿度（"" は傾向によらない値）
     HumidityLowPc       map[domain.WaterTendency]*Threshold // 土が乾きやすいとする湿度
     StrongSun           *Threshold // 葉焼けに注意する日差しの強さ（UV 指数または日射量。どちらを使うかも出典で決める）
-    ColdMarginC         *Threshold // 種類の最低温度に近づいたとみなす余裕
+    ColdOutdoorC        *Threshold // 屋外の植物を室内に取り込む最低気温（「<」で比べる。0042。はじめの案の ColdMarginC（種類の最低温度に対する余裕）から改めた）
     WindowColdC         *Threshold // 窓際が冷え込むとする外の最低気温
     HeatC               *Threshold // 屋外で暑さに注意する最高気温
     WindMS              *Threshold // 屋外で風に注意する最大の風速（平均風速。0041）
@@ -587,7 +631,31 @@ type WeatherRepository interface {
 ### API の取り決め（追加）
 互換性のルール（MVP の「API の取り決め」）に従い、項目とエンドポイントの追加だけを行う（要件9-5）。
 
-新しいエンドポイントは作らない。世帯の応答（`Household`）と今日やること一覧の応答に項目を加える。世帯の作成・変更（`POST /households`、`PATCH /households/{hid}`）は、地域から位置を引くようになるが、要求の形もエラーも変わらない。
+新しいエンドポイントは作らない。世帯の応答（`Household`）と今日やること一覧の応答に項目を加える。
+
+**冬の警告・まとめた助言の追加**（2026-12-22・12-23、要件10・11）：
+```typescript
+// POST /suggestions/{sid}/dismiss の要求の本文（任意。今は本文なし）
+type DismissSuggestionRequest = {
+  muteThisSeason?: boolean; // 冬の警告だけ。見送ったメンバーに、その冬の期間が終わるまで、いまの対象の植物を出さない
+};
+// Suggestion に加える項目
+type SuggestionAddition = {
+  mutableForSeason: boolean; // 「この冬は再表示しない」を選べる提案か
+};
+// TodayList に加える項目。規則ごとに世帯に1件で、一覧を読むメンバーが非表示にした植物を除く
+type HouseholdAdvice = {
+  suggestion: Suggestion;                          // plantId はない
+  plants: { plantId: string; plantName: string }[]; // 1件以上
+};
+type TodayListAddition = { householdAdvice: HouseholdAdvice[] };
+// Species に加える項目（出典で確かめた種類だけ true。ほかは項目がない）
+type SpeciesAddition = { winterIndoor?: boolean };
+// Household に加える項目
+type HouseholdAddition = { winterSeason: boolean };
+```
+- 天気の助言（暑さ・風・寒さ）は、`plantAdvice` から `householdAdvice` に移る。公開の前なので、`plantAdvice` に出ていたことの互換は持たない（アプリのタスク 6.3 を合わせて直す）
+世帯の作成・変更（`POST /households`、`PATCH /households/{hid}`）は、地域から位置を引くようになるが、要求の形もエラーも変わらない。
 
 ```typescript
 // 追加する型（OpenAPI で定義し、openapi-typescript で生成する）
@@ -688,6 +756,37 @@ CREATE TABLE weather_forecasts (
 - **世帯の条件**：`weather_forecasts` は世帯に属さない共有のデータなので、`household_id` を持たない（植物マスタと同じ扱い）。世帯から読むときは、必ず世帯の位置の地点で絞る。
 - **天気の状態を列に持つ理由**：「見つからない」と「引き直しを待っている」は地域だけからは決まらないので、状態を保存する。`region_incomplete` も保存し、状態の出どころを1つにする（地域の保存と同じトランザクションで改める）。
 - **提案**：`suggestions` は変えない。天気の助言は `provider_id='weather.v1'`、`valid_from = valid_until = 今日` で保存する。
+
+### 冬の警告とまとめた助言のデータ（2026-12-22 追加・12-23 改訂、マイグレーション `00010`）
+```sql
+-- 植物マスタ：冬は室内で管理する種類か。出典で確かめた種類だけ true。わからなければ NULL（false は使わない）
+ALTER TABLE species ADD COLUMN winter_indoor boolean;
+
+-- まとめた助言の対象の植物
+CREATE TABLE suggestion_targets (
+  suggestion_id uuid NOT NULL REFERENCES suggestions (id) ON DELETE CASCADE,
+  plant_id      uuid NOT NULL,
+  household_id  uuid NOT NULL,
+  PRIMARY KEY (suggestion_id, plant_id),
+  FOREIGN KEY (plant_id, household_id) REFERENCES plants (id, household_id) ON DELETE CASCADE
+);
+
+-- メンバーごとの非表示（見送り・この冬は再表示しない）
+CREATE TABLE advice_hides (
+  user_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  household_id uuid NOT NULL,
+  plant_id     uuid NOT NULL,
+  group_key    text NOT NULL,   -- 例：winter:winter_indoor
+  hidden_until date NOT NULL,   -- この日まで出さない
+  PRIMARY KEY (user_id, plant_id, group_key),
+  FOREIGN KEY (plant_id, household_id) REFERENCES plants (id, household_id) ON DELETE CASCADE
+);
+```
+- **winter_indoor の値**：植物マスタの出典（みんなの趣味の園芸）の「冬は室内に取り込みます」「冬は室内に置きます」「冬は室内の明るい場所で…冬越し」を根拠に true にする。シェフレラ（「東京以西なら冬でも戸外で冬越しする」）は NULL。`species.yaml` の検証の決まり（値を入れた項目は、どれかの出典の `fields` に挙げる）に乗せる
+- **false を使わない理由**：今の規則は「true なら出す」だけで、false と NULL を分ける使い道がない。出典にない「室内でなくてよい」を値にしないため
+- **household_id を持つ理由**：世帯の条件で読むことを、ほかの世帯のデータの表と同じにするため
+- **世帯を抜けたメンバー**：`advice_hides` の行は残るが、世帯のデータとして読まれないので害はない（同じ世帯に戻れば、その冬の非表示が戻る）
+- **提案のまとめの鍵**：`suggestions` に `group_key text` を足し、まとめた提案だけに入れる（今日の一覧で `householdAdvice` と `plantAdvice` を分けるため）
 
 ## エラー処理
 
