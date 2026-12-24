@@ -7,6 +7,7 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { RoleBadge } from '@/components/RoleBadge';
+import { InfoNote } from '@/components/InfoNote';
 import { normalizeRole } from '@/features/household/permissions';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import { clearPendingInvite } from '@/features/invitation/pendingInvite';
@@ -69,9 +70,7 @@ export default function InviteScreen() {
             <RoleBadge role={role} />
           </View>
           {role !== 'owner' && <AppText color="secondary">{t(`roles.description.${role}`)}</AppText>}
-          <AppText variant="footnote" color="secondary">
-            {t('invite.expires', { date: formatDate(preview.data.expiresAt) })}
-          </AppText>
+          <InfoNote>{t('invite.expires', { date: formatDate(preview.data.expiresAt) })}</InfoNote>
         </View>
         <Button title={t('invite.accept')} onPress={join} loading={accept.isPending} />
         {accept.isError && (

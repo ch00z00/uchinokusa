@@ -5,11 +5,12 @@ import { Keyboard, View } from 'react-native';
 import { ApiError } from '@/api';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
-import { Button } from '@/components/Button';
+import { FieldLabel } from '@/components/FieldLabel';
 import { ChoiceField } from '@/components/ChoiceField';
 import { DateField } from '@/components/DateField';
 import { FormField } from '@/components/FormField';
 import { ListRow } from '@/components/ListRow';
+import { FormHeader } from '@/components/FormHeader';
 import { openNewLocation } from '@/features/location/newLocationFlow';
 import { useLocations } from '@/features/location/useLocations';
 import { toDayString } from '@/lib/formatDate';
@@ -95,14 +96,9 @@ export function PlantForm({ householdId, initial, submitLabel, onSubmit, pending
         error={fieldError('name')}
         returnKeyType="done"
       />
-      <AppText variant="footnote" color="secondary">
-        {t('plants.form.optionalNote')}
-      </AppText>
       {/* 種類：植物マスタから選ぶか、自由入力（PLANT-03 のシート） */}
       <View style={{ gap: theme.space.xs }}>
-        <AppText variant="subheadline" color="secondary">
-          {t('plants.form.species')}
-        </AppText>
+        <FieldLabel>{t('common.optional', { label: t('plants.form.species') })}</FieldLabel>
         <View style={{ borderRadius: theme.radius.md, overflow: 'hidden' }}>
           <ListRow
             title={speciesLabel}
@@ -119,7 +115,7 @@ export function PlantForm({ householdId, initial, submitLabel, onSubmit, pending
         )}
       </View>
       <ChoiceField
-        label={t('plants.form.location')}
+        label={t('common.optional', { label: t('plants.form.location') })}
         options={[
           { value: '', label: t('plants.form.unset') },
           ...(locations.data ?? []).map((l) => ({ value: l.id, label: l.name })),
@@ -134,7 +130,7 @@ export function PlantForm({ householdId, initial, submitLabel, onSubmit, pending
         }}
       />
       <DateField
-        label={t('plants.form.acquiredOn')}
+        label={t('common.optional', { label: t('plants.form.acquiredOn') })}
         value={input.acquiredOn}
         onChange={(acquiredOn) => change('acquiredOn', acquiredOn)}
         // 未来の日は選べない（植え替えの提案の起点になるため）
@@ -146,7 +142,13 @@ export function PlantForm({ householdId, initial, submitLabel, onSubmit, pending
           {t(errorMessageKey(error))}
         </AppText>
       )}
-      <Button title={submitLabel} onPress={submit} loading={pending} />
+      {/* 保存は、ヘッダーの右の ✓ で行う（左の ✕ で閉じる。2026-12-23 にユーザーが指示） */}
+      <FormHeader
+        saveLabel={submitLabel}
+        onSave={submit}
+        saveDisabled={pending}
+        dirty={JSON.stringify(input) !== JSON.stringify(initial)}
+      />
     </View>
   );
 }

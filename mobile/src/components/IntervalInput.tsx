@@ -10,6 +10,8 @@ import { AppText } from './AppText';
 
 type Props = {
   label: string;
+  /** 上の名前を出さない（見出しが名前を兼ねるとき）。読み上げには label を使う */
+  labelHidden?: boolean;
   value: IntervalForm;
   onChange: (value: IntervalForm) => void;
   error?: string | null;
@@ -19,14 +21,16 @@ type Props = {
  * 周期の入力（foundations.md の 5章の IntervalInput）。数（入力欄。数字のキーボード）＋単位（OS のセグメントの切り替え）＋「ごと」。
  * 入力欄は FormField と同じ見た目
  */
-export function IntervalInput({ label, value, onChange, error }: Props) {
+export function IntervalInput({ label, labelHidden = false, value, onChange, error }: Props) {
   const { t } = useTranslation();
   const theme = useTheme();
   return (
     <View style={{ gap: theme.space.xs }}>
-      <AppText variant="subheadline" color="secondary">
-        {label}
-      </AppText>
+      {!labelHidden && (
+        <AppText variant="subheadline" color="secondary">
+          {label}
+        </AppText>
+      )}
       <View style={[styles.row, { gap: theme.space.sm }]}>
         <TextInput
           accessibilityLabel={`${label} ${t('tasks.form.intervalCount')}`}

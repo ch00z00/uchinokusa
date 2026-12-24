@@ -70,6 +70,34 @@ jest.mock('@expo/ui/community/menu', () => {
   };
 });
 
+// 画面の中の切り替え（OS のセグメント）は、各セグメントを読み上げの名前つきのタブにして確かめる
+jest.mock('@/components/SegmentTabs', () => {
+  const { Pressable } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    SegmentTabs: ({
+      tabs,
+      selected,
+      onChange,
+    }: {
+      tabs: { key: string; label: string; count?: number }[];
+      selected: string;
+      onChange: (key: string) => void;
+    }) => (
+      <>
+        {tabs.map((tab) => (
+          <Pressable
+            key={tab.key}
+            accessibilityRole="tab"
+            accessibilityLabel={`${tab.label}、${tab.count ?? 0}件`}
+            accessibilityState={{ selected: tab.key === selected }}
+            onPress={() => onChange(tab.key)}
+          />
+        ))}
+      </>
+    ),
+  };
+});
+
 const item = (id: string, plantName: string): TodayItem =>
   ({
     task: {
@@ -142,7 +170,7 @@ describe('今日やること（TODAY-01）の、ロールによる操作の出�
     mockRole = 'viewer';
     await render(<TodayScreen />);
     expect(screen.queryByText('植物を登録')).toBeNull();
-    expect(screen.getByText('世帯に植物が登録されると、その日にやることがここに並びます')).toBeOnTheScreen();
+    expect(screen.getByText('世帯に植物が登録されると、その日のお手入れがここに並びます')).toBeOnTheScreen();
   });
 });
 
@@ -214,7 +242,7 @@ describe('ホーム（TODAY-01）の、天気にあわせた提案（weather-adv
   it('タブに件数を出し、最初はタスクだけを出す（提案は「提案」のタブに分ける）', async () => {
     mockToday = { ...withTasks, plantAdvice: [heat] };
     await render(<TodayScreen />);
-    expect(screen.getByRole('tab', { name: 'タスク、2件' })).toBeOnTheScreen();
+    expect(screen.getByRole('tab', { name: 'お手入れ、2件' })).toBeOnTheScreen();
     expect(screen.getByRole('tab', { name: '提案、1件' })).toBeOnTheScreen();
     expect(screen.getByText('モンステラ')).toBeOnTheScreen();
     expect(screen.queryByText('オリーブを日陰に移しましょう')).toBeNull();

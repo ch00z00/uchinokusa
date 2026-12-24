@@ -8,8 +8,8 @@ import { ApiError } from '@/api/errors';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { FormField } from '@/components/FormField';
-import { ListRow } from '@/components/ListRow';
 import { useToast } from '@/components/Toast';
+import { FormHeader } from '@/components/FormHeader';
 import { useTheme } from '@/theme';
 
 import { maxNoteLength, noteLength, validateNote } from './note';
@@ -76,19 +76,25 @@ export function NoteEditor({ initialBody, pending, error, onSave, onDelete, dele
             {otherError}
           </AppText>
         )}
-        <Button title={t('common.save')} onPress={() => void save()} loading={pending} disabled={deleting} />
+        {/* 保存は、ヘッダーの右の ✓ で行う（左の ✕ で閉じる。2026-12-23 にユーザーが指示） */}
+        <FormHeader
+          saveLabel={t('common.save')}
+          onSave={() => void save()}
+          saveDisabled={pending || deleting}
+          dirty={body !== initialBody}
+        />
       </View>
       {onDelete && (
-        <View>
-          <ListRow
+        <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>
+          <Button
             title={t('notes.delete.action')}
-            destructive
-            deleteIcon
+            variant="destructive"
+            icon={{ ios: 'trash', android: 'delete' }}
             disabled={pending || deleting}
             onPress={onDelete}
           />
           {deleteError !== null && deleteError !== undefined && (
-            <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
+            <AppText variant="footnote" color="danger">
               {t(errorMessageKey(deleteError))}
             </AppText>
           )}

@@ -9,6 +9,7 @@ import { Button } from '@/components/Button';
 import { DateField } from '@/components/DateField';
 import { SuggestionCard } from '@/components/SuggestionCard';
 import { useToast } from '@/components/Toast';
+import { InfoNote } from '@/components/InfoNote';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import { findInitialRepotting, repottingReason, type Suggestion } from '@/features/suggestion/suggestionText';
 import { useAcceptSuggestion, useDismissSuggestion, useSuggestions } from '@/features/suggestion/useSuggestions';
@@ -110,9 +111,7 @@ function Repotting({ householdId, suggestion }: { householdId: string; suggestio
           onPress={() => dismiss.mutate(suggestion.id, { onSuccess: done })}
         />
       </SuggestionCard>
-      <AppText variant="footnote" color="secondary">
-        {t('suggestion.repotting.dismissNote')}
-      </AppText>
+      <InfoNote>{t('suggestion.repotting.dismissNote')}</InfoNote>
       {(accept.isError || dismiss.isError) && (
         <AppText variant="footnote" color="danger">
           {t(errorMessageKey(accept.error ?? dismiss.error))}

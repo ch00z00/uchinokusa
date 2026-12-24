@@ -6,12 +6,13 @@ import { Keyboard, StyleSheet, View } from 'react-native';
 import { ApiError } from '@/api';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
-import { Button } from '@/components/Button';
-import { CareKindIcon } from '@/components/CareKindIcon';
+import { FieldLabel } from '@/components/FieldLabel';
+import { CareKindCircle } from '@/components/CareKindCircle';
 import { DateField } from '@/components/DateField';
 import { FormField } from '@/components/FormField';
-import { IntervalInput } from '@/components/IntervalInput';
 import { SeasonalIntervalEditor } from '@/components/SeasonalIntervalEditor';
+import { InfoNote } from '@/components/InfoNote';
+import { FormHeader } from '@/components/FormHeader';
 import { useTheme } from '@/theme';
 
 import { careKinds, seasons, type CareKind, type CareTaskDefault, type Season } from './careTask';
@@ -98,10 +99,10 @@ export function TaskForm(props: Props) {
 
   return (
     <View style={{ gap: theme.space.lg }}>
-      <View style={{ gap: theme.space.xs }}>
-        <AppText variant="subheadline" color="secondary">
-          {t('tasks.form.kind')}
-        </AppText>
+      {/* 作業の種類は、フォームの題名として目立たせ、下の欄との間を広めに空ける（space/lg + space/sm = space/xl）。
+          平らに並んで見づらかった（2026-12-23 にユーザーが指示） */}
+      <View style={{ gap: theme.space.xs, marginBottom: theme.space.sm }}>
+        <FieldLabel>{t('tasks.form.kind')}</FieldLabel>
         {creating ? (
           // 作業の種類は OS のセグメントの切り替えで選ぶ。選んだ種類はアイコンと色でも示す
           <SegmentedControl
@@ -115,9 +116,10 @@ export function TaskForm(props: Props) {
           />
         ) : null}
         {kind !== '' && (
+          // 一覧のカードと同じ、作業の色で塗った丸のアイコンに、本文の大きさの名前を並べる。丸も文字に合わせて小さい sm にする（2026-12-23 に title2 から試しに改めた）
           <View style={[styles.row, { gap: theme.space.sm, paddingTop: theme.space.xs }]}>
-            <CareKindIcon kind={kind} size="md" />
-            <AppText variant="headline">{t(`care.kind.${kind}`)}</AppText>
+            <CareKindCircle kind={kind} size="sm" />
+            <AppText accessibilityRole="header">{t(`care.kind.${kind}`)}</AppText>
           </View>
         )}
         {fieldError('kind') && (
@@ -136,10 +138,15 @@ export function TaskForm(props: Props) {
           returnKeyType="done"
         />
       )}
+      {/* 周期は、見出し「周期」の下で「年間共通／季節ごと」を選び、選んだ形の周期だけを入れる
+          （基本の周期と重ねて入れさせない。2026-11-22）。2026-12-23 にスイッチからセグメントに改めた */}
       <SeasonalIntervalEditor
+        interval={input.interval}
+        onIntervalChange={(interval) => update({ ...input, interval }, ['interval'])}
+        intervalError={fieldError('interval')}
         value={input.seasonal}
         onChange={(seasonal) => {
-          // 開いたとき、空の季節はそれまでの周期で埋める（変えたい季節だけ直せばよいように）
+          // 季節ごとに切り替えたとき、空の季節はそれまでの周期で埋める（変えたい季節だけ直せばよいように）
           const filled =
             seasonal.enabled && !input.seasonal.enabled
               ? {
@@ -156,16 +163,6 @@ export function TaskForm(props: Props) {
         }}
         errorOf={(season) => fieldError(`seasonal.${season}`)}
       />
-      {/* 季節ごとに変えるときは、4つの季節の周期だけを入れる（基本の周期と重ねて入れさせない。2026-11-22）。
-          スイッチを上に置き、切り替えてもスイッチの位置が動かないようにする */}
-      {!input.seasonal.enabled && (
-        <IntervalInput
-          label={t('tasks.form.interval')}
-          value={input.interval}
-          onChange={(interval) => update({ ...input, interval }, ['interval'])}
-          error={fieldError('interval')}
-        />
-      )}
       <View style={{ gap: theme.space.xs }}>
         <DateField
           label={dueLabel}
@@ -175,18 +172,11 @@ export function TaskForm(props: Props) {
           clearable={false}
           error={fieldError('nextDueOn')}
         />
-        {dueHint && (
-          <AppText variant="footnote" color="secondary">
-            {dueHint}
-          </AppText>
-        )}
+        {dueHint && <InfoNote>{dueHint}</InfoNote>}
       </View>
-      <AppText variant="footnote" color="secondary">
-        {t('tasks.form.optionalNote')}
-      </AppText>
       <View style={{ gap: theme.space.xs }}>
         <FormField
-          label={t('tasks.form.conditionText')}
+          label={t('common.optional', { label: t('tasks.form.conditionText') })}
           placeholder={t('tasks.form.conditionPlaceholder')}
           value={input.conditionText}
           onChangeText={(conditionText) => update({ ...input, conditionText }, ['conditionText'])}
@@ -194,14 +184,10 @@ export function TaskForm(props: Props) {
           returnKeyType="done"
         />
         {/* 植物マスタのおすすめのままなら、そう示す（要件6-4） */}
-        {isRecommendedCondition(input, defaults) && (
-          <AppText variant="footnote" color="secondary">
-            {t('tasks.form.recommended')}
-          </AppText>
-        )}
+        {isRecommendedCondition(input, defaults) && <InfoNote>{t('tasks.form.recommended')}</InfoNote>}
       </View>
       <FormField
-        label={t('tasks.form.note')}
+        label={t('common.optional', { label: t('tasks.form.note') })}
         placeholder={t('tasks.form.notePlaceholder')}
         value={input.note}
         onChangeText={(note) => update({ ...input, note }, ['note'])}
@@ -213,7 +199,13 @@ export function TaskForm(props: Props) {
           {t(errorMessageKey(error))}
         </AppText>
       )}
-      <Button title={submitLabel} onPress={submit} loading={pending} />
+      {/* 保存は、ヘッダーの右の ✓ で行う（左の ✕ で閉じる。2026-12-23 にユーザーが指示） */}
+      <FormHeader
+        saveLabel={submitLabel}
+        onSave={submit}
+        saveDisabled={pending}
+        dirty={JSON.stringify(input) !== JSON.stringify(initial)}
+      />
     </View>
   );
 }

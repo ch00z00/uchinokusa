@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Keyboard, ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
+import { FieldLabel } from '@/components/FieldLabel';
 import { Button } from '@/components/Button';
 import { DateField } from '@/components/DateField';
 import { FormField } from '@/components/FormField';
@@ -59,9 +60,9 @@ function SkipForm({ householdId, item }: { householdId: string; item: TodayItem 
         {t('today.skip.lead', { plant: item.plant.name, task: taskTitle(item.task, t) })}
       </AppText>
       <View style={{ gap: theme.space.xs }}>
-        <AppText variant="subheadline" color="secondary" style={{ paddingHorizontal: theme.space.lg }}>
-          {t('today.skip.reason')}
-        </AppText>
+        <FieldLabel style={{ paddingHorizontal: theme.space.lg }}>
+          {t('common.optional', { label: t('today.skip.reason') })}
+        </FieldLabel>
         <View>
           {skipReasons.map((reason) => (
             <ListRow
@@ -77,7 +78,7 @@ function SkipForm({ householdId, item }: { householdId: string; item: TodayItem 
       <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>
         {form.reason === 'other' && (
           <FormField
-            label={t('today.skip.reasonText')}
+            label={t('common.optional', { label: t('today.skip.reasonText') })}
             placeholder={t('today.skip.reasonTextPlaceholder')}
             value={form.reasonText}
             onChangeText={(reasonText) => setForm({ ...form, reasonText })}

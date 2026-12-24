@@ -1,5 +1,6 @@
+import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, Share, View } from 'react-native';
 
@@ -8,6 +9,7 @@ import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
 import { QRCodeView } from '@/components/QRCodeView';
+import { InfoNote } from '@/components/InfoNote';
 import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import { useCreateInvitation, type CreatedInvitation, type InvitableRole } from '@/features/invitation/useInvitations';
 import { formatDate } from '@/lib/formatDate';
@@ -51,9 +53,7 @@ function NewInvitation({ householdId, householdName }: { householdId: string; ho
             ))}
           </View>
           <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.md }}>
-            <AppText variant="footnote" color="secondary">
-              {t('invitations.create.expiresNote')}
-            </AppText>
+            <InfoNote>{t('invitations.create.expiresNote')}</InfoNote>
             <Button
               title={t('invitations.create.submit')}
               loading={create.isPending}
@@ -82,41 +82,40 @@ function ShareInvitation({ invitation, householdName }: { invitation: CreatedInv
       message: t('invitations.share.message', { household: householdName, url: invitation.url, code: invitation.code }),
     });
 
-  const section = (title: string, note: string, children: ReactNode) => (
-    <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.sm }}>
-      <AppText variant="headline">{title}</AppText>
-      <AppText variant="footnote" color="secondary">
-        {note}
-      </AppText>
-      {children}
-    </View>
-  );
+  // 渡し方は OS の segmented control で切り替え、選んだものだけを出す（2026-12-24 にユーザーが指示）
+  const methods = ['link', 'qr', 'code'] as const;
+  const [method, setMethod] = useState<(typeof methods)[number]>('link');
+  const notes = { link: 'linkNote', qr: 'qrNote', code: 'codeNote' } as const;
 
   return (
     <>
       <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.xs }}>
         <AppText variant="callout">{t('invitations.share.lead', { role: roleLabel })}</AppText>
-        <AppText variant="footnote" color="secondary">
-          {t('invitations.share.expires', { date: formatDate(invitation.expiresAt) })}
-        </AppText>
+        <InfoNote>{t('invitations.share.expires', { date: formatDate(invitation.expiresAt) })}</InfoNote>
       </View>
-      {section(
-        t('invitations.share.link'),
-        t('invitations.share.linkNote'),
-        <Button title={t('invitations.share.link')} onPress={share} />,
-      )}
-      {section(
-        t('invitations.share.qr'),
-        t('invitations.share.qrNote'),
-        <QRCodeView value={invitation.url} accessibilityLabel={t('invitations.share.qr')} />,
-      )}
-      {section(
-        t('invitations.share.code'),
-        t('invitations.share.codeNote'),
-        <AppText variant="largeTitle" selectable style={{ letterSpacing: theme.space.xs, textAlign: 'center' }}>
-          {invitation.code}
-        </AppText>,
-      )}
+      <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.md }}>
+        <SegmentedControl
+          accessibilityLabel={t('invitations.share.tabs.label')}
+          values={methods.map((m) => t(`invitations.share.tabs.${m}`))}
+          selectedIndex={methods.indexOf(method)}
+          onChange={(e) => setMethod(methods[e.nativeEvent.selectedSegmentIndex] ?? 'link')}
+        />
+        {/* 説明は、お手入れの「間隔」のセグメントとそろえ、アイコンなしの footnote にする */}
+        <View style={{ paddingHorizontal: theme.space.md, gap: theme.space.md }}>
+          <AppText variant="footnote" color="secondary">
+            {t(`invitations.share.${notes[method]}`)}
+          </AppText>
+          {method === 'link' ? (
+            <Button title={t('invitations.share.link')} onPress={share} />
+          ) : method === 'qr' ? (
+            <QRCodeView value={invitation.url} accessibilityLabel={t('invitations.share.qr')} />
+          ) : (
+            <AppText variant="largeTitle" selectable style={{ letterSpacing: theme.space.xs, textAlign: 'center' }}>
+              {invitation.code}
+            </AppText>
+          )}
+        </View>
+      </View>
       <View style={{ paddingHorizontal: theme.space.lg }}>
         <Button title={t('invitations.share.done')} variant="secondary" onPress={() => router.back()} />
       </View>

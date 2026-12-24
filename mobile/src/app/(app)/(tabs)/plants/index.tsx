@@ -1,7 +1,7 @@
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { ActivityIndicator, FlatList, useWindowDimensions, View } from 'react-native';
 
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
@@ -14,7 +14,7 @@ import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProv
 import type { Household } from '@/features/household/useHouseholds';
 import { useLocations } from '@/features/location/useLocations';
 import { filterPlantsByLocation, sortPlantsByNextDue, type LocationFilter } from '@/features/plant/plantList';
-import { plantGridColumns, padGrid } from '@/features/plant/plantGrid';
+import { padGrid, plantGridCellWidth, plantGridColumns } from '@/features/plant/plantGrid';
 import { PlantListItem } from '@/features/plant/PlantListItem';
 import { useArchivedPlants, usePlants } from '@/features/plant/usePlants';
 import { useDebouncedValue } from '@/lib/useDebouncedValue';
@@ -34,6 +34,8 @@ export default function PlantsScreen() {
 function Plants({ household }: { household: Household }) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const cellWidth = plantGridCellWidth(screenWidth, theme.space.lg, theme.space.sm);
   const [query, setQuery] = useState('');
   const q = useDebouncedValue(query.trim(), searchDelayMs);
   const [filterKey, setFilterKey] = useState('all');
@@ -109,16 +111,17 @@ function Plants({ household }: { household: Household }) {
         keyExtractor={(plant, index) => plant?.id ?? `empty-${index}`}
         columnWrapperStyle={{ gap: theme.space.sm, paddingHorizontal: theme.space.lg }}
         contentContainerStyle={{ gap: theme.space.sm, paddingBottom: theme.space.lg }}
-        renderItem={({ item }) =>
-          item ? (
-            <PlantListItem
-              plant={item}
-              locationName={item.locationId ? locationNames.get(item.locationId) : undefined}
-            />
-          ) : (
-            <View style={{ flex: 1 }} />
-          )
-        }
+        renderItem={({ item }) => (
+          // どのマスも同じ幅にする（plantGridCellWidth）。空きは何も出さない
+          <View style={{ width: cellWidth }}>
+            {item && (
+              <PlantListItem
+                plant={item}
+                locationName={item.locationId ? locationNames.get(item.locationId) : undefined}
+              />
+            )}
+          </View>
+        )}
         // 置き場所が1つもなければ、絞り込みを出さない
         ListHeaderComponent={
           locations.data && locations.data.length > 0 ? (

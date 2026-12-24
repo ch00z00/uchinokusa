@@ -3,6 +3,7 @@ import { TextInput, View, type TextInputProps } from 'react-native';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
+import { FieldLabel } from './FieldLabel';
 
 export type FormFieldProps = Omit<TextInputProps, 'style' | 'placeholderTextColor'> & {
   label: string;
@@ -20,9 +21,7 @@ export function FormField({ label, error, rows, count, ...props }: FormFieldProp
   const over = count !== undefined && count.length > count.max;
   return (
     <View style={{ gap: theme.space.xs }}>
-      <AppText variant="subheadline" color="secondary">
-        {label}
-      </AppText>
+      <FieldLabel>{label}</FieldLabel>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={theme.color.text.tertiary}

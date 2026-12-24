@@ -5,7 +5,6 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
-import { ListRow } from '@/components/ListRow';
 import { useToast } from '@/components/Toast';
 import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import { locationToForm, type Location } from '@/features/location/locationValidation';
@@ -98,16 +97,16 @@ function EditLocation({ householdId, location }: { householdId: string; location
           }
         />
       </View>
-      <View>
-        <ListRow
+      <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>
+        <Button
           title={t('location.delete.action')}
-          destructive
-          deleteIcon
+          variant="destructive"
+          icon={{ ios: 'trash', android: 'delete' }}
           disabled={remove.isPending}
           onPress={() => void confirmDelete()}
         />
         {remove.isError && (
-          <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
+          <AppText variant="footnote" color="danger">
             {t(errorMessageKey(remove.error))}
           </AppText>
         )}

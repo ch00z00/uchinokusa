@@ -197,7 +197,7 @@ function TodaySections({
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         renderSectionHeader={({ section }) =>
           section.title ? (
-            <AppText variant="headline" style={{ paddingTop: theme.space.md }}>
+            <AppText variant="headline" style={{ paddingTop: theme.space.md, paddingHorizontal: theme.space.md }}>
               {section.title}
             </AppText>
           ) : null
@@ -215,39 +215,47 @@ function TodaySections({
             </View>
             {list.weather && <WeatherCard weather={list.weather} />}
             {weatherHint && <WeatherHint householdId={householdId} status={weatherHint} />}
-            <SegmentTabs
-              tabs={[
-                { key: 'tasks', label: t('today.tabs.tasks'), count: list.items.length },
-                { key: 'suggestions', label: t('today.tabs.suggestions'), count: list.plantAdvice.length },
-              ]}
-              selected={tab}
-              onChange={changeTab}
-            />
+            {/* 切り替えの上は、ほかより広く空ける（gap の space/md に space/md を足して space/xl。2026-12-23 にユーザーが指示） */}
+            <View style={{ marginTop: theme.space.md }}>
+              <SegmentTabs
+                accessibilityLabel={t('today.tabs.label')}
+                tabs={[
+                  { key: 'tasks', label: t('today.tabs.tasks'), count: list.items.length },
+                  { key: 'suggestions', label: t('today.tabs.suggestions'), count: list.plantAdvice.length },
+                ]}
+                selected={tab}
+                onChange={changeTab}
+              />
+            </View>
           </View>
         }
-        renderItem={({ item }) =>
-          selecting ? (
-            <TodayTaskCard
-              item={item}
-              selected={selection.has(item.task.id)}
-              onToggle={() => onSelectionChange(toggleSelection(selection, item.task.id))}
-            />
-          ) : (
-            <TodayTaskCard
-              item={item}
-              onComplete={canEdit ? () => void complete(item) : undefined}
-              // 長押しのメニューの「まとめて選択」：押したカードを選んだ状態で、選択モードに入る
-              onStartSelection={canEdit ? () => onSelectionChange(new Set([item.task.id])) : undefined}
-            />
-          )
-        }
+        // 切り替えの下の中身（カード・区分の見出し・提案）は、左右を space/md 内側に寄せ、
+        // 選んだセグメントの中身としてまとまって見せる（2026-12-23 にユーザーが指示）
+        renderItem={({ item }) => (
+          <View style={{ paddingHorizontal: theme.space.md }}>
+            {selecting ? (
+              <TodayTaskCard
+                item={item}
+                selected={selection.has(item.task.id)}
+                onToggle={() => onSelectionChange(toggleSelection(selection, item.task.id))}
+              />
+            ) : (
+              <TodayTaskCard
+                item={item}
+                onComplete={canEdit ? () => void complete(item) : undefined}
+                // 長押しのメニューの「まとめて選択」：押したカードを選んだ状態で、選択モードに入る
+                onStartSelection={canEdit ? () => onSelectionChange(new Set([item.task.id])) : undefined}
+              />
+            )}
+          </View>
+        )}
         ListEmptyComponent={
           tab === 'tasks' ? (
             <TodayEmpty householdId={householdId} next={list.next} canEdit={canEdit} />
           ) : list.plantAdvice.length > 0 ? (
             // タスクに結びつかない天気の提案（weather-advice 要件7-4）。タスクへの提案は、タスクのカードに出す。
             // 上の余白は、タスクのタブの区分の見出し（paddingTop: space.md）にそろえる（2026-12-20 にユーザーが指摘）
-            <View style={{ paddingTop: theme.space.md }}>
+            <View style={{ paddingTop: theme.space.md, paddingHorizontal: theme.space.md }}>
               <WeatherAdviceList householdId={householdId} advice={list.plantAdvice} canEdit={canEdit} />
             </View>
           ) : (

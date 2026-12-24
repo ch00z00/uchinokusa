@@ -15,7 +15,7 @@ export function PrefectureField({ value, onChange }: Props) {
   const { t } = useTranslation();
   return (
     <ChoiceField
-      label={t('household.form.prefecture')}
+      label={t('common.optional', { label: t('household.form.prefecture') })}
       options={[{ value: '', label: t('household.form.unset') }, ...prefectures.map((p) => ({ value: p, label: p }))]}
       value={value}
       onChange={onChange}

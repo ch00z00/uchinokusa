@@ -6,6 +6,7 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
+import { InfoNote } from '@/components/InfoNote';
 import { useManagedHousehold } from '@/features/household/useManagedHousehold';
 import { useInvitations, useRevokeInvitation, type Invitation } from '@/features/invitation/useInvitations';
 import { confirm } from '@/lib/confirm';
@@ -94,9 +95,7 @@ function Invitations({ householdId }: { householdId: string }) {
           {t(errorMessageKey(revoke.error))}
         </AppText>
       )}
-      <AppText variant="footnote" color="secondary" style={{ paddingHorizontal: theme.space.lg }}>
-        {t('invitations.listNote')}
-      </AppText>
+      <InfoNote style={{ paddingHorizontal: theme.space.lg }}>{t('invitations.listNote')}</InfoNote>
     </ScrollView>
   );
 }

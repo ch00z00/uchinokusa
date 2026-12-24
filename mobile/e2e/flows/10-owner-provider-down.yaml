@@ -7,7 +7,7 @@ appId: app.uchinokusa
     env:
       OLD: ''
       NEW: つながらない市
-- tapOn: 'タスク.*'
+- tapOn: 'お手入れ'
 - extendedWaitUntil:
     visible: 'Olive, 水やり・ベランダ・今日'
     timeout: 20000

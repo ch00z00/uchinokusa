@@ -123,6 +123,16 @@ function AppStack() {
           sheetGrabberVisible: true,
         }}
       />
+      {/* LOC-03 置き場所でできることの説明。置き場所の一覧のヘッダーの「ⓘ」から開く OS のシート（TODAY-07 と同じ形） */}
+      <Stack.Screen
+        name="locations/help"
+        options={{
+          title: t('location.help.title'),
+          presentation: 'formSheet',
+          sheetAllowedDetents: 'fitToContents',
+          sheetGrabberVisible: true,
+        }}
+      />
       {/* PLANT-04 植え替えの提案。登録のモーダルを置き換えて出す。答えずに閉じても、提案は残る */}
       <Stack.Screen
         name="plants/[id]/repotting"
@@ -155,6 +165,11 @@ function AppStack() {
       />
       {/* 題名は、開いた欄の見出しを画面の中で付ける */}
       <Stack.Screen name="choice" options={{ presentation: 'modal' }} />
+      {/* 日付の欄（DateField）の OS のカレンダー。カレンダーとボタンが収まる 3/4 の高さで開く（中身の高さ（fitToContents）では、カレンダーの高さが測れず重なった）。題名は、開いた欄の見出しを画面の中で付ける */}
+      <Stack.Screen
+        name="date"
+        options={{ presentation: 'formSheet', sheetAllowedDetents: [0.75, 1], sheetGrabberVisible: true }}
+      />
       {/* LOC-02 置き場所の作成・編集。選択肢のシートを上に重ねるので、タブの外に置く */}
       <Stack.Screen name="locations/new" options={{ title: t('location.create.title'), presentation: 'modal' }} />
       <Stack.Screen name="locations/[id]" options={{ title: t('location.edit.title'), presentation: 'modal' }} />

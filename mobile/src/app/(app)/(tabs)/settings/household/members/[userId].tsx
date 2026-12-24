@@ -4,6 +4,7 @@ import { ScrollView, View } from 'react-native';
 
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
+import { Button } from '@/components/Button';
 import { ListRow } from '@/components/ListRow';
 import { normalizeRole } from '@/features/household/permissions';
 import { useManagedHousehold } from '@/features/household/useManagedHousehold';
@@ -71,32 +72,51 @@ function MemberActions({ household, member }: { household: Household; member: Me
       contentContainerStyle={{ paddingVertical: theme.space.lg, gap: theme.space.xl }}
     >
       <Stack.Screen options={{ title: member.displayName }} />
-      {/* オーナーのロールは、ここでは変えられない（交代は移譲で行う） */}
+      {/* オーナーのロールは、ここでは変えられない（交代は移譲で行う）。
+          ロールの選択は、世帯の管理（HH-01）のカードと同じ形（角丸の枠の中に見出しと行）にする（2026-12-23 にユーザーが指示） */}
       {role !== 'owner' && (
-        <View style={{ gap: theme.space.sm }}>
-          <AppText variant="subheadline" color="secondary" style={{ paddingHorizontal: theme.space.lg }}>
+        <View
+          style={{
+            marginHorizontal: theme.space.lg,
+            borderRadius: theme.radius.lg,
+            borderWidth: theme.borderWidth.hairline,
+            borderColor: theme.color.border.subtle,
+            backgroundColor: theme.color.bg.surface,
+            overflow: 'hidden',
+          }}
+        >
+          <AppText
+            variant="headline"
+            accessibilityRole="header"
+            style={{ paddingHorizontal: theme.space.lg, paddingTop: theme.space.lg, paddingBottom: theme.space.xs }}
+          >
             {t('household.members.role')}
           </AppText>
-          <View>
-            {(['editor', 'viewer'] as const).map((r) => (
-              <ListRow
-                key={r}
-                title={t(`roles.${r}`)}
-                subtitle={t(`roles.description.${r}`)}
-                selected={role === r}
-                disabled={busy}
-                onPress={role === r ? undefined : () => updateRole.mutate({ userId: member.userId, role: r })}
-              />
-            ))}
-          </View>
+          {(['editor', 'viewer'] as const).map((r) => (
+            <ListRow
+              key={r}
+              title={t(`roles.${r}`)}
+              subtitle={t(`roles.description.${r}`)}
+              selected={role === r}
+              disabled={busy}
+              onPress={role === r ? undefined : () => updateRole.mutate({ userId: member.userId, role: r })}
+            />
+          ))}
         </View>
       )}
-      <View>
-        <ListRow title={t('household.transfer.action')} disabled={busy} onPress={() => void transferOwnership()} />
-        <ListRow
+      {/* 操作は、ほかの画面の下の操作と同じ角丸のボタンにする（2026-12-23 にユーザーが指示。それまでは端から端までの行） */}
+      <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>
+        <Button
+          title={t('household.transfer.action')}
+          variant="secondary"
+          icon={{ ios: 'person.crop.circle.badge.checkmark', android: 'how_to_reg' }}
+          disabled={busy}
+          onPress={() => void transferOwnership()}
+        />
+        <Button
           title={t('household.removeMember.action')}
-          destructive
-          deleteIcon
+          variant="destructive"
+          icon={{ ios: 'person.badge.minus', android: 'person_remove' }}
           disabled={busy}
           onPress={() => void removeMember()}
         />

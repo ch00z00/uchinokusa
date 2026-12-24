@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { ActivityIndicator, FlatList, useWindowDimensions, View } from 'react-native';
 
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { InfoNote } from '@/components/InfoNote';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import { useLocations } from '@/features/location/useLocations';
-import { plantGridColumns, padGrid } from '@/features/plant/plantGrid';
+import { padGrid, plantGridCellWidth, plantGridColumns } from '@/features/plant/plantGrid';
 import { PlantListItem } from '@/features/plant/PlantListItem';
 import { useArchivedPlants } from '@/features/plant/usePlants';
 import { useTheme } from '@/theme';
@@ -16,6 +17,8 @@ import { useTheme } from '@/theme';
 export default function ArchivedPlantsScreen() {
   const { t } = useTranslation();
   const theme = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const cellWidth = plantGridCellWidth(screenWidth, theme.space.lg, theme.space.sm);
   const { state } = useSelectedHousehold();
   const householdId = state.status === 'selected' ? state.household.id : '';
   const plants = useArchivedPlants(householdId);
@@ -45,22 +48,21 @@ export default function ArchivedPlantsScreen() {
       keyExtractor={(plant, index) => plant?.id ?? `empty-${index}`}
       columnWrapperStyle={{ gap: theme.space.sm, paddingHorizontal: theme.space.lg }}
       contentContainerStyle={{ gap: theme.space.sm, paddingBottom: theme.space.lg }}
-      renderItem={({ item }) =>
-        item ? (
-          <PlantListItem
-            plant={item}
-            locationName={item.locationId ? locationNames.get(item.locationId) : undefined}
-            archived
-          />
-        ) : (
-          <View style={{ flex: 1 }} />
-        )
-      }
+      renderItem={({ item }) => (
+        // どのマスも同じ幅にする（plantGridCellWidth）。空きは何も出さない
+        <View style={{ width: cellWidth }}>
+          {item && (
+            <PlantListItem
+              plant={item}
+              locationName={item.locationId ? locationNames.get(item.locationId) : undefined}
+              archived
+            />
+          )}
+        </View>
+      )}
       ListHeaderComponent={
         plants.data && plants.data.length > 0 ? (
-          <AppText variant="footnote" color="secondary" style={{ padding: theme.space.lg }}>
-            {t('plants.archived.lead')}
-          </AppText>
+          <InfoNote style={{ padding: theme.space.lg }}>{t('plants.archived.lead')}</InfoNote>
         ) : undefined
       }
       ListEmptyComponent={<View style={{ padding: theme.space.lg }}>{empty}</View>}

@@ -11,6 +11,7 @@ import { Button } from '@/components/Button';
 import { CalendarDayMarker, markerSize } from '@/components/CalendarDayMarker';
 import { CareKindCircle } from '@/components/CareKindCircle';
 import { ListRow } from '@/components/ListRow';
+import { InfoNote } from '@/components/InfoNote';
 import { useMe } from '@/features/account/useMe';
 import { canModifyNote } from '@/features/note/note';
 import { NoteListItem } from '@/features/note/NoteListItem';
@@ -218,9 +219,7 @@ function Legend() {
           tintColor={theme.color.text.secondary}
           style={{ width: theme.size.icon.xs, height: theme.size.icon.xs }}
         />
-        <AppText variant="footnote" color="secondary">
-          {t('calendar.legend.note')}
-        </AppText>
+        <InfoNote>{t('calendar.legend.note')}</InfoNote>
       </View>
     </View>
   );

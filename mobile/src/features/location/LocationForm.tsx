@@ -5,9 +5,9 @@ import { Keyboard, View } from 'react-native';
 import { ApiError } from '@/api';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
-import { Button } from '@/components/Button';
 import { ChoiceField } from '@/components/ChoiceField';
 import { FormField } from '@/components/FormField';
+import { FormHeader } from '@/components/FormHeader';
 import { useTheme } from '@/theme';
 
 import {
@@ -75,9 +75,6 @@ export function LocationForm({ initial, submitLabel, onSubmit, pending, error }:
         error={nameMessage}
         returnKeyType="done"
       />
-      <AppText variant="footnote" color="secondary">
-        {t('location.form.environmentNote')}
-      </AppText>
       <ChoiceField
         label={t('location.form.indoor')}
         options={[
@@ -89,7 +86,9 @@ export function LocationForm({ initial, submitLabel, onSubmit, pending, error }:
       />
       <ChoiceField
         // 屋外では窓がないので、その場所が面している向きとして聞く（API の WindowDirection の説明）
-        label={t(input.isIndoor ? 'location.form.windowDirection' : 'location.form.direction')}
+        label={t('common.optional', {
+          label: t(input.isIndoor ? 'location.form.windowDirection' : 'location.form.direction'),
+        })}
         options={[unset, ...windowDirections.map((v) => ({ value: v, label: t(`location.windowDirection.${v}`) }))]}
         value={input.windowDirection}
         onChange={(v) => change('windowDirection', v as LocationFormInput['windowDirection'])}
@@ -98,13 +97,13 @@ export function LocationForm({ initial, submitLabel, onSubmit, pending, error }:
       {input.isIndoor && (
         <>
           <ChoiceField
-            label={t('location.form.windowDistance')}
+            label={t('common.optional', { label: t('location.form.windowDistance') })}
             options={[unset, ...windowDistances.map((v) => ({ value: v, label: t(`location.windowDistance.${v}`) }))]}
             value={input.windowDistance}
             onChange={(v) => change('windowDistance', v as LocationFormInput['windowDistance'])}
           />
           <ChoiceField
-            label={t('location.form.shading')}
+            label={t('common.optional', { label: t('location.form.shading') })}
             options={[unset, ...shadings.map((v) => ({ value: v, label: t(`location.shading.${v}`) }))]}
             value={input.shading}
             onChange={(v) => change('shading', v as LocationFormInput['shading'])}
@@ -116,7 +115,13 @@ export function LocationForm({ initial, submitLabel, onSubmit, pending, error }:
           {t(errorMessageKey(error))}
         </AppText>
       )}
-      <Button title={submitLabel} onPress={submit} loading={pending} />
+      {/* 保存は、ヘッダーの右の ✓ で行う（左の ✕ で閉じる。2026-12-23 にユーザーが指示） */}
+      <FormHeader
+        saveLabel={submitLabel}
+        onSave={submit}
+        saveDisabled={pending}
+        dirty={JSON.stringify(input) !== JSON.stringify(initial)}
+      />
     </View>
   );
 }

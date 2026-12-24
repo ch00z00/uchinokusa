@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, StyleSheet, View } from 'react-native';
 
-import { formatDay, parseDay, toDayString } from '@/lib/formatDate';
+import { openDatePicker } from '@/lib/datePicker';
+import { formatDayWithYear, parseDay, toDayString } from '@/lib/formatDate';
 import { useTheme } from '@/theme';
 
 import { AppText } from './AppText';
+import { FieldLabel } from './FieldLabel';
 import { Button } from './Button';
 import { ListRow } from './ListRow';
 
@@ -26,78 +28,46 @@ type Props = {
 };
 
 /**
- * 日付の欄（foundations.md の 5章の DateField）。日付の選択は OS の部品（iOS：compact の DatePicker、Android：日付のダイアログ）。
- * 任意の項目なので、「未設定」から始められ、未設定に戻せる
+ * 日付の欄（foundations.md の 5章の DateField）。種類・置き場所の欄（ChoiceField）と同じ行で、日付か「未設定」を出す。
+ * 押すと、iOS は OS のシートに OS のカレンダー（/date）を、Android は OS の日付のダイアログを出す。
+ * 任意の項目（clearable）なら、未設定から始められ、未設定に戻せる（iOS はシートの中、Android は欄の下のボタン）。
+ * 2026-12-22 にユーザーが指示して、compact の DatePicker（灰色の背景の日付）と欄の下の「未設定に戻す」から改めた
  */
 export function DateField({ label, value, onChange, maximumDate, minimumDate, error, clearable = true }: Props) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const theme = useTheme();
   // Android のダイアログを出しているか
   const [dialogOpen, setDialogOpen] = useState(false);
-  const max = maximumDate ? parseDay(maximumDate) : undefined;
-  const min = minimumDate ? parseDay(minimumDate) : undefined;
-  const today = toDayString(new Date());
-  const pick = (date: Date) => onChange(toDayString(date));
 
   const ios = Platform.OS === 'ios';
+  const open = () =>
+    ios ? openDatePicker({ title: label, value, minimumDate, maximumDate, clearable, onChange }) : setDialogOpen(true);
   return (
     <View style={{ gap: theme.space.xs }}>
-      <AppText variant="subheadline" color="secondary">
-        {label}
-      </AppText>
+      <FieldLabel>{label}</FieldLabel>
       <View style={{ borderRadius: theme.radius.md, overflow: 'hidden' }}>
-        {value !== '' && ios ? (
-          // iOS は欄の中に compact の DatePicker を置く（押すと OS のカレンダーが開く）
-          <View
-            style={[
-              styles.row,
-              {
-                minHeight: theme.size.tapMin,
-                paddingHorizontal: theme.space.lg,
-                paddingVertical: theme.space.xs,
-                backgroundColor: theme.color.bg.surface,
-              },
-            ]}
-          >
-            <DateTimePicker
-              value={parseDay(value)}
-              mode="date"
-              display="compact"
-              // 端末の言語ではなく、アプリの言語で出す（アプリの文言と言語をそろえる）
-              locale={i18n.language}
-              maximumDate={max}
-              minimumDate={min}
-              accentColor={theme.color.accent.default}
-              onValueChange={(_, date) => pick(date)}
-            />
-          </View>
-        ) : (
-          <ListRow
-            title={value === '' ? t('dateField.unset') : formatDay(value)}
-            navigates
-            accessibilityHint={t('dateField.hint')}
-            // iOS は今日（選べる最後の日のほうが前ならその日）を入れて、compact の DatePicker に切り替える
-            onPress={() =>
-              ios ? onChange(maximumDate && maximumDate < today ? maximumDate : today) : setDialogOpen(true)
-            }
-          />
-        )}
+        <ListRow
+          title={value === '' ? t('dateField.unset') : formatDayWithYear(value)}
+          navigates
+          accessibilityHint={t('dateField.hint')}
+          onPress={open}
+        />
       </View>
       {dialogOpen && (
         <DateTimePicker
           value={value === '' ? new Date() : parseDay(value)}
           mode="date"
-          maximumDate={max}
-          minimumDate={min}
+          maximumDate={maximumDate ? parseDay(maximumDate) : undefined}
+          minimumDate={minimumDate ? parseDay(minimumDate) : undefined}
           accentColor={theme.color.accent.default}
           onValueChange={(_, date) => {
             setDialogOpen(false);
-            pick(date);
+            onChange(toDayString(date));
           }}
           onDismiss={() => setDialogOpen(false)}
         />
       )}
-      {clearable && value !== '' && (
+      {!ios && clearable && value !== '' && (
         <View style={styles.clear}>
           <Button title={t('dateField.clear')} variant="secondary" onPress={() => onChange('')} />
         </View>
@@ -112,6 +82,5 @@ export function DateField({ label, value, onChange, maximumDate, minimumDate, er
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center' },
   clear: { alignSelf: 'flex-start' },
 });

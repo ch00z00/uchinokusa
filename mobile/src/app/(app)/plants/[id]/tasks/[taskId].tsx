@@ -5,8 +5,9 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
-import { ListRow } from '@/components/ListRow';
 import { useToast } from '@/components/Toast';
+import { InfoNote } from '@/components/InfoNote';
+import { Divider } from '@/components/Divider';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import type { CareTask } from '@/features/task/careTask';
 import { TaskForm } from '@/features/task/TaskForm';
@@ -152,22 +153,32 @@ function EditTask({
         />
       </View>
 
-      <View>
-        <ListRow
-          title={t(paused ? 'tasks.resume.action' : 'tasks.pause.action')}
-          subtitle={t(paused ? 'tasks.resume.hint' : 'tasks.pause.hint')}
-          disabled={busy}
-          onPress={() => void togglePause()}
-        />
-        <ListRow
+      {/* フォームと下の操作の間を線で分ける（2026-12-23 にユーザーが指示） */}
+      <Divider style={{ marginHorizontal: theme.space.lg }} />
+
+      {/* フォームの下の操作も、フォームと同じ角丸のボタンにする（植物の編集とそろえる。2026-12-22） */}
+      <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>
+        <View style={{ gap: theme.space.xs }}>
+          <Button
+            title={t(paused ? 'tasks.resume.action' : 'tasks.pause.action')}
+            variant="secondary"
+            icon={
+              paused ? { ios: 'play.circle', android: 'play_circle' } : { ios: 'pause.circle', android: 'pause_circle' }
+            }
+            disabled={busy}
+            onPress={() => void togglePause()}
+          />
+          <InfoNote>{t(paused ? 'tasks.resume.hint' : 'tasks.pause.hint')}</InfoNote>
+        </View>
+        <Button
           title={t('tasks.delete.action')}
-          destructive
-          deleteIcon
+          variant="destructive"
+          icon={{ ios: 'trash', android: 'delete' }}
           disabled={busy}
           onPress={() => void deleteTask()}
         />
         {actionError && (
-          <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
+          <AppText variant="footnote" color="danger">
             {t(errorMessageKey(actionError))}
           </AppText>
         )}

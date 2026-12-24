@@ -64,7 +64,7 @@ export default function PlantDetailScreen() {
           ...(canEdit && plant.data
             ? headerRightIconButton({
                 label: t('plants.edit.open'),
-                symbol: { ios: 'pencil', android: 'edit' },
+                symbol: { ios: 'square.and.pencil', android: 'edit_square' },
                 tintColor: theme.color.accent.default,
                 prominent: false,
                 onPress: () => router.push({ pathname: '/plants/[id]/edit', params: { id } }),

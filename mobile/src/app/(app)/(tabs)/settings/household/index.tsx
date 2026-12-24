@@ -9,9 +9,10 @@ import { AppText } from '@/components/AppText';
 import { Avatar } from '@/components/Avatar';
 import { Badge } from '@/components/Badge';
 import { useHeaderHitArea } from '@/components/HeaderTextButton';
-import { IconCircle } from '@/components/IconCircle';
+import { IconButton } from '@/components/IconButton';
 import { ListRow } from '@/components/ListRow';
 import { RoleBadge } from '@/components/RoleBadge';
+import { InfoNote } from '@/components/InfoNote';
 import { useMe } from '@/features/account/useMe';
 import { leaveDecision } from '@/features/household/leave';
 import { can } from '@/features/household/permissions';
@@ -134,9 +135,7 @@ function HouseholdSection({
 }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const hitArea = useHeaderHitArea();
   const isOwner = can(household.role, 'manageHousehold');
-  const [pressed, setPressed] = useState(false);
   return (
     // 1つの世帯（見出しと中身）を、bg/subtle の角丸の枠で囲んで、まとまりを見せる（2026-11-29 にユーザーが決定）。
     // 中のカードは左右に space/lg を空けているので、枠は画面の端から space/sm にし、カードを枠の中に収める
@@ -149,81 +148,61 @@ function HouseholdSection({
         backgroundColor: theme.color.bg.subtle,
       }}
     >
-      <Card>
-        {/* 開閉のボタンと鉛筆のボタンは、入れ子にせず横に並べる。入れ子にすると、iOS は中身をまとめて1つのボタンとして
-            読み上げ、鉛筆を VoiceOver（と Maestro）で選べない（weather-advice 7.1）。押したときの色は行全体に付ける */}
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.space.md,
-            backgroundColor: pressed ? theme.color.bg.subtle : undefined,
-          }}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            onPress={onToggle}
-            onPressIn={() => setPressed(true)}
-            onPressOut={() => setPressed(false)}
-            style={{
-              flex: 1,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.space.md,
-              paddingVertical: theme.space.lg,
-              paddingLeft: theme.space.lg,
-            }}
-          >
-            <IconCircle symbol={{ ios: 'house', android: 'home' }} />
-            {/* 世帯名と自分のロールを両端に（justify between） */}
-            <AppText variant="title3" numberOfLines={2} style={{ flex: 1 }}>
-              {household.name}
-            </AppText>
-            {/* Badge は上に寄せる作りなので、包んで上下の中央にそろえる */}
-            <View style={{ alignSelf: 'center' }}>
-              <RoleBadge role={household.role} />
-            </View>
-          </Pressable>
-          {/* 世帯名と地域の変更はオーナーだけ（要件2-5、4-2）。開いているときに、鉛筆のボタンでモーダルを開く */}
-          {expanded && isOwner && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('household.edit.open')}
-              style={hitArea}
-              onPress={() => router.push({ pathname: '/households/edit', params: { householdId: household.id } })}
-            >
-              <SymbolView
-                name={{ ios: 'pencil', android: 'edit' }}
-                size={theme.size.icon.md}
-                tintColor={theme.color.accent.default}
-                style={{ width: theme.size.icon.md, height: theme.size.icon.md }}
-              />
-            </Pressable>
-          )}
-          {/* 矢印も押すと開閉する。読み上げでは左の開閉のボタンと重なるので、読み上げの対象から外す */}
-          <Pressable
-            onPress={onToggle}
-            onPressIn={() => setPressed(true)}
-            onPressOut={() => setPressed(false)}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={{ alignSelf: 'stretch', justifyContent: 'center', paddingRight: theme.space.lg }}
-          >
-            <SymbolView
-              name={{
-                ios: expanded ? 'chevron.up' : 'chevron.down',
-                android: expanded ? 'expand_less' : 'expand_more',
-              }}
-              size={theme.size.icon.sm}
-              tintColor={theme.color.text.tertiary}
-              style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
-            />
-          </Pressable>
-        </View>
-      </Card>
+      {/* 世帯名と編集のボタンは、カードに入れず、世帯のまとまりの題名として置く（2026-12-23 にユーザーが指示）。
+          自分のロールは、下のメンバーのカードの「（あなた）」の行で見えるので、題名には出さない（2026-12-23 にユーザーが指示）。
+          世帯名はカードの中の文字の位置（space/xl）に、編集のボタンの右端はカードの右端（space/lg）にそろえる。
+          題名は押しても何も起きない（開閉は下のボタン）。編集のボタンは、閉じているときも出す（2026-12-22 にユーザーが指示） */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space.sm,
+          minHeight: theme.size.tapMin,
+          paddingLeft: theme.space.xl,
+          paddingRight: theme.space.lg,
+        }}
+      >
+        <AppText variant="title2" accessibilityRole="header" numberOfLines={2} style={{ flex: 1 }}>
+          {household.name}
+        </AppText>
+        {/* 世帯名と地域の変更はオーナーだけ（要件2-5、4-2） */}
+        {isOwner && (
+          <IconButton
+            label={t('household.edit.open')}
+            symbol={{ ios: 'square.and.pencil', android: 'edit_square' }}
+            onPress={() => router.push({ pathname: '/households/edit', params: { householdId: household.id } })}
+          />
+        )}
+      </View>
       {/* 開いている世帯だけ、メンバーなどを取りに行く */}
       {expanded && <HouseholdDetail household={household} />}
+      {/* 開閉のボタンは、世帯のまとまりのいちばん下に置く（2026-12-22 にユーザーが指示）。
+          押したときは色を足さずに薄くする（白い見出しに地の色が一瞬出て、ちらついて見えていた） */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t(expanded ? 'household.settings.collapse' : 'household.settings.expand')}
+        accessibilityHint={household.name}
+        accessibilityState={{ expanded }}
+        onPress={onToggle}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: theme.space.xs,
+          minHeight: theme.size.tapMin,
+          opacity: pressed ? 0.6 : 1,
+        })}
+      >
+        <AppText variant="subheadline" color="accent">
+          {t(expanded ? 'household.settings.collapse' : 'household.settings.expand')}
+        </AppText>
+        <SymbolView
+          name={{ ios: expanded ? 'chevron.up' : 'chevron.down', android: expanded ? 'expand_less' : 'expand_more' }}
+          size={theme.size.icon.sm}
+          tintColor={theme.color.accent.default}
+          style={{ width: theme.size.icon.sm, height: theme.size.icon.sm }}
+        />
+      </Pressable>
     </View>
   );
 }
@@ -347,9 +326,7 @@ function HouseholdDetail({ household }: { household: Household }) {
           })}
         </Card>
         {/* 注釈はカードの中身の位置にそろえ、左右を広めに空ける */}
-        <AppText variant="footnote" color="secondary" style={{ paddingHorizontal: theme.space.xl }}>
-          {t('household.members.rolesHelp')}
-        </AppText>
+        <InfoNote style={{ paddingHorizontal: theme.space.xl }}>{t('household.members.rolesHelp')}</InfoNote>
       </View>
 
       {/* 3. 世帯の情報。見出しもカードの中に置き、項目ごとにアイコンを付ける */}

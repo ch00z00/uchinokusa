@@ -27,10 +27,11 @@ appId: app.uchinokusa
 - tapOn: '植物を登録'
 - tapOn: '例：リビングのモンステラ'
 - inputText: 'Monstera'
-# 購入日の行を押すと、今日の日付が入る
+# 購入日の行を押すと日付のシートが開き、［決定］で今日の日付が入る
 - tapOn:
     text: '未設定, ›'
     index: 2
+- tapOn: '決定'
 - hideKeyboard
 - tapOn: '登録する'
 - extendedWaitUntil:
@@ -46,7 +47,7 @@ appId: app.uchinokusa
 - tapOn: '追加'
 - tapOn: '例：リビングのモンステラ'
 - inputText: 'Pothos'
-- hideKeyboard
+# 保存はヘッダーの ✓ なので、キーボードを隠さずに押す（隠す操作が下のお迎え日の欄を押してしまうため）
 - tapOn: '登録する'
 - extendedWaitUntil:
     visible: 'Pothos.*'

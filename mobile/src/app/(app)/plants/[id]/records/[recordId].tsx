@@ -8,8 +8,9 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { DateField } from '@/components/DateField';
-import { ListRow } from '@/components/ListRow';
 import { useToast } from '@/components/Toast';
+import { InfoNote } from '@/components/InfoNote';
+import { FormHeader } from '@/components/FormHeader';
 import type { PlantCalendar } from '@/features/calendar/calendarDays';
 import { calendarKeys } from '@/features/calendar/useCalendar';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
@@ -126,26 +127,25 @@ function RecordEditForm({ householdId, record }: { householdId: string; record: 
           maximumDate={today}
           clearable={false}
         />
-        <AppText variant="footnote" color="secondary">
-          {t('history.edit.hint')}
-        </AppText>
-        <Button
-          title={t('common.save')}
-          onPress={() => void save()}
-          loading={update.isPending}
-          disabled={busy || performedOn === record.performedOn || dateError !== undefined}
+        <InfoNote>{t('history.edit.hint')}</InfoNote>
+        {/* 保存は、ヘッダーの右の ✓ で行う（左の ✕ で閉じる。2026-12-23 にユーザーが指示） */}
+        <FormHeader
+          saveLabel={t('common.save')}
+          onSave={() => void save()}
+          saveDisabled={busy || performedOn === record.performedOn || dateError !== undefined}
+          dirty={performedOn !== record.performedOn}
         />
       </View>
-      <View>
-        <ListRow
+      <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>
+        <Button
           title={t('history.delete.action')}
-          destructive
-          deleteIcon
+          variant="destructive"
+          icon={{ ios: 'trash', android: 'delete' }}
           disabled={busy}
           onPress={() => void deleteRecord()}
         />
         {error && (
-          <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
+          <AppText variant="footnote" color="danger">
             {t(errorMessageKey(error))}
           </AppText>
         )}

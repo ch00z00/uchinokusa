@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { openChoicePicker, type Choice, type ChoiceRequest } from '@/lib/choicePicker';
 import { useTheme } from '@/theme';
 
-import { AppText } from './AppText';
+import { FieldLabel } from './FieldLabel';
 import { ListRow } from './ListRow';
 
 type Props = {
@@ -26,9 +26,7 @@ export function ChoiceField({ label, options, value, onChange, accessibilityHint
   const current = options.find((o) => o.value === value) ?? options[0];
   return (
     <View style={{ gap: theme.space.xs }}>
-      <AppText variant="subheadline" color="secondary">
-        {label}
-      </AppText>
+      <FieldLabel>{label}</FieldLabel>
       <View style={{ borderRadius: theme.radius.md, overflow: 'hidden' }}>
         <ListRow
           title={current?.label ?? ''}

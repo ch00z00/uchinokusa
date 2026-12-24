@@ -137,8 +137,8 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
       ]}
     >
       <View style={styles.row}>
-        {/* 植物のアイコン（写真がない MVP の代わり） */}
-        <Circle size={theme.size.icon.xl} background={theme.color.bg.subtle}>
+        {/* 植物のアイコン（写真がない MVP の代わり）。icon/xl + space/lg（56pt。2026-12-24 にユーザーが「もう少し大きく」と指示） */}
+        <Circle size={theme.size.icon.xl + theme.space.lg} background={theme.color.bg.subtle}>
           <SymbolView
             name={{ ios: 'leaf', android: 'potted_plant' }}
             size={theme.size.icon.lg}
@@ -174,7 +174,7 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { flex: 1, aspectRatio: 1 },
+  card: { width: '100%', aspectRatio: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   arrow: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
   grow: { flex: 1 },

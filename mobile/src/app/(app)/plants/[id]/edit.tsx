@@ -5,8 +5,8 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
-import { ListRow } from '@/components/ListRow';
 import { useToast } from '@/components/Toast';
+import { InfoNote } from '@/components/InfoNote';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import type { Plant } from '@/features/plant/plantList';
 import { PlantForm } from '@/features/plant/PlantForm';
@@ -119,25 +119,30 @@ function EditPlant({ householdId, plant }: { householdId: string; plant: Plant }
         />
       </View>
 
-      <View>
+      {/* フォームの下の操作も、フォームと同じ角丸のボタンにする（2026-12-22 にユーザーが指示。それまでは端から端までの行） */}
+      <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>
         {/* アーカイブ中の植物は、詳細の「アーカイブを解除」で戻す */}
         {!archived && (
-          <ListRow
-            title={t('plants.archive.action')}
-            subtitle={t('plants.archive.hint')}
-            disabled={busy}
-            onPress={() => void archivePlant()}
-          />
+          <View style={{ gap: theme.space.xs }}>
+            <Button
+              title={t('plants.archive.action')}
+              variant="secondary"
+              icon={{ ios: 'archivebox', android: 'archive' }}
+              disabled={busy}
+              onPress={() => void archivePlant()}
+            />
+            <InfoNote>{t('plants.archive.hint')}</InfoNote>
+          </View>
         )}
-        <ListRow
+        <Button
           title={t('plants.delete.action')}
-          destructive
-          deleteIcon
+          variant="destructive"
+          icon={{ ios: 'trash', android: 'delete' }}
           disabled={busy}
           onPress={() => void deletePlant()}
         />
         {actionError && (
-          <AppText variant="footnote" color="danger" style={{ padding: theme.space.lg }}>
+          <AppText variant="footnote" color="danger">
             {t(errorMessageKey(actionError))}
           </AppText>
         )}

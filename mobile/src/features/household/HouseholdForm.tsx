@@ -5,8 +5,8 @@ import { Keyboard, View } from 'react-native';
 import { ApiError } from '@/api';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
-import { Button } from '@/components/Button';
 import { FormField } from '@/components/FormField';
+import { FormHeader } from '@/components/FormHeader';
 import { useTheme } from '@/theme';
 
 import { validateHouseholdForm, type HouseholdFieldError, type HouseholdFormInput } from './householdValidation';
@@ -66,15 +66,12 @@ export function HouseholdForm({ initial, submitLabel, onSubmit, pending, error }
         error={fieldError('name')}
         returnKeyType="done"
       />
-      <AppText variant="footnote" color="secondary">
-        {t('household.form.regionNote')}
-      </AppText>
       <PrefectureField
         value={input.regionPrefecture}
         onChange={(regionPrefecture) => change('regionPrefecture', regionPrefecture)}
       />
       <FormField
-        label={t('household.form.city')}
+        label={t('common.optional', { label: t('household.form.city') })}
         placeholder={t('household.form.cityPlaceholder')}
         value={input.regionCity}
         onChangeText={(regionCity) => change('regionCity', regionCity)}
@@ -85,7 +82,13 @@ export function HouseholdForm({ initial, submitLabel, onSubmit, pending, error }
           {t(errorMessageKey(error))}
         </AppText>
       )}
-      <Button title={submitLabel} onPress={submit} loading={pending} />
+      {/* 保存は、ヘッダーの右の ✓ で行う（左の ✕ で閉じる。2026-12-23 にユーザーが指示） */}
+      <FormHeader
+        saveLabel={submitLabel}
+        onSave={submit}
+        saveDisabled={pending}
+        dirty={JSON.stringify(input) !== JSON.stringify(initial)}
+      />
     </View>
   );
 }

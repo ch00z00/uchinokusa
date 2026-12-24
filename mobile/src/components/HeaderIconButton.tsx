@@ -28,11 +28,25 @@ type Options = Props & {
  * iOS 26 は OS のヘッダーのボタン（prominent）で描き、背景も OS が付ける（自作しない。design.md の OS の層）。
  * Android と iOS 26 より前は、同じ見た目をアプリの部品で描く
  */
-export function headerRightIconButton({ label, symbol, onPress, tintColor, prominent = true }: Options) {
+export function headerRightIconButton(options: Options) {
+  return headerRightIconButtons([options]);
+}
+
+/**
+ * ヘッダーの右に、アイコンのボタンをいくつか並べる（置き場所の一覧の「ⓘ」と「＋」など）。
+ * 渡した順に左から並ぶ。いちばん右に、その画面の主な操作（prominent）を置く
+ */
+export function headerRightIconButtons(buttons: Options[]) {
   return {
-    headerRight: () => <HeaderIconButton label={label} symbol={symbol} onPress={onPress} prominent={prominent} />,
-    unstable_headerRightItems: () => [
-      {
+    headerRight: () => (
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        {buttons.map(({ label, symbol, onPress, prominent = true }) => (
+          <HeaderIconButton key={label} label={label} symbol={symbol} onPress={onPress} prominent={prominent} />
+        ))}
+      </View>
+    ),
+    unstable_headerRightItems: () =>
+      buttons.map(({ label, symbol, onPress, tintColor, prominent = true }) => ({
         type: 'button' as const,
         label,
         accessibilityLabel: label,
@@ -40,17 +54,30 @@ export function headerRightIconButton({ label, symbol, onPress, tintColor, promi
         variant: prominent ? ('prominent' as const) : ('plain' as const),
         tintColor,
         onPress,
-      },
-    ],
+      })),
   };
 }
 
-function HeaderIconButton({ label, symbol, onPress, prominent }: Props & { prominent: boolean }) {
+/** Android と iOS 26 より前の、ヘッダーのアイコンのボタン。disabled のあいだは薄くする */
+export function HeaderIconButton({
+  label,
+  symbol,
+  onPress,
+  prominent,
+  disabled = false,
+}: Props & { prominent: boolean; disabled?: boolean }) {
   const theme = useTheme();
   const hitArea = useHeaderHitArea();
   const size = theme.size.icon.lg;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={hitArea}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[hitArea, { opacity: disabled ? 0.4 : 1 }]}
+    >
       <View
         style={{
           width: size,

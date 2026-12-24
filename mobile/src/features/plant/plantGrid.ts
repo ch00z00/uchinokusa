@@ -9,3 +9,11 @@ export function padGrid<T>(items: readonly T[], columns: number): (T | null)[] {
   const rest = items.length % columns;
   return rest === 0 ? [...items] : [...items, ...Array<null>(columns - rest).fill(null)];
 }
+
+/**
+ * グリッドの1マスの幅。画面の幅から、左右の余白（space/lg）とマスの間（space/sm）を引いて、列の数で割る。
+ * flex で幅を分けると、最後の行のカードだけ大きくなることがあったので、すべてのマスに同じ幅を渡す（2026-12-22）
+ */
+export function plantGridCellWidth(screenWidth: number, sideSpace: number, gap: number): number {
+  return (screenWidth - sideSpace * 2 - gap * (plantGridColumns - 1)) / plantGridColumns;
+}

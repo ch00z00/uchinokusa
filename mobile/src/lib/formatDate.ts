@@ -50,6 +50,13 @@ export function formatDayWithYear(date: string): string {
   }).format(parseDay(date));
 }
 
+/** API の日付（`YYYY-MM-DD`）を、曜日なしの「2026年12月22日」の形で出す（植物の基本情報のお迎え日。幅が狭いため） */
+export function formatYearMonthDay(date: string): string {
+  return new Intl.DateTimeFormat(i18n.language, { year: 'numeric', month: 'long', day: 'numeric' }).format(
+    parseDay(date),
+  );
+}
+
 /** 日時を「10:15」の形で出す（端末のタイムゾーン、アプリの言語） */
 export function formatTime(iso: string): string {
   return new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
