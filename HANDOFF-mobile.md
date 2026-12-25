@@ -22,7 +22,13 @@
 - **設定で自分のプロフィールを編集できるようにする**（2026-12-25 にユーザーが気づいた。あとで対応でよい）
   - 表示名：`PUT /me` がすでにある（はじめてのサインインの表示名の画面で使っている）。設定の画面から開く編集のダイアログを作れば、アプリだけでできる
   - アバター画像：API に項目がない。植物の写真とあわせて、バックエンドに依頼した（「バックエンドへの依頼」の 10）
-- weather-advice のタスク 8.5（冬の警告の「この冬は再表示しない」。アプリ）は、サーバーの 8.1〜8.4 を待つ。4.2（雨の規則）ができたら、7.1 の E2E に天気を理由にしたスキップを足す
+- **weather-advice のタスク 8.7（まとめた助言と冬の警告。アプリ）**：サーバーの 8.2 が入ってから始める（2026-12-25 にバックエンドから連絡。中身は HANDOFF.md の「仕様の追加：タスク 8」と design.md の「API の取り決め（追加）」）
+  - 屋外の助言（暑さ・風・寒さ・冬の警告）は、`TodayList.plantAdvice` から新しい `TodayList.householdAdvice`（`{ suggestion, plants: [{ plantId, plantName }] }`。規則ごとに世帯に1件）に移る。本文の i18n のパラメーターから `plantName` がなくなる
+  - 見送りは、見送ったメンバーの画面からだけ消える（閲覧者もできる）。冬の警告は、`Suggestion.mutableForSeason` が true のときだけ「確認したので、この冬は再表示しない」のチェックボックスを出し、`POST /suggestions/{sid}/dismiss` の本文 `{ muteThisSeason }` で送る
+  - 冬の期間（`Household.winterSeason`）に、`Species.winterIndoor` の種類を屋外の置き場所に移そうとしたら、保存の前に注意を出す（保存は止めない）。`winterIndoor` は 8.1 で使えるようになった
+  - 直すところ：6.3 の表示（`src/features/weather/WeatherAdviceList.tsx`・`weatherAdvice.ts`・今日の画面）と、7.1 の E2E の暑さの助言の手順（フロー 4・5）。**8.2 が入ると、7.1 の E2E は通らなくなる**ので、8.7 で一緒に直す
+  - ローカルの DB は、マイグレーションのあとに `seed` をかけ直すと `winterIndoor` が入る
+- 4.2（雨の規則）ができたら、7.1 の E2E に天気を理由にしたスキップを足す
 
 ## 2026-12-22〜25 の見た目の見直しで決めたこと
 - 部品の形は `docs/design/foundations.md` の5章、画面ごとの決めごとは `docs/design/screen-inventory.md` の各画面に書いた（Figma への反映はユーザーが行う）
