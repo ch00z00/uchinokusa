@@ -37,6 +37,6 @@ func (Winter) Advise(_ context.Context, in Context) ([]Proposal, error) {
 		ReasonParams: map[string]any{"seasonStart": int(start.Month), "seasonEnd": int(end.Month)},
 		ValidFrom:    in.Today,
 		ValidUntil:   in.Today,
-		GroupKey:     "winter:winter_indoor",
+		GroupKey:     domain.GroupWinterIndoor,
 	}}, nil
 }

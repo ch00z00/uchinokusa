@@ -124,7 +124,7 @@ func TestAdviceFlow_RepottingFromPlantRegistration(t *testing.T) {
 
 	// 見送った助言は、同じ日に戻しても出し直さない（要件17-6）
 	warning := f.active()[0]
-	if _, err := f.suggestions.Dismiss(f.ctx, f.editor, warning.ID); err != nil {
+	if _, err := f.suggestions.Dismiss(f.ctx, f.editor, warning.ID, domain.DismissInput{}); err != nil {
 		t.Fatal(err)
 	}
 	f.setDue(task.ID, "2027-09-10")
@@ -156,7 +156,7 @@ func TestAdviceFlow_DismissedRepottingIsNotRepeated(t *testing.T) {
 	initial := f.active()[0]
 
 	// 見送ると、植え替えタスクは作らず（要件17-6）、同じ植物にもう一度評価しても、同じ提案は出さない
-	if _, err := f.suggestions.Dismiss(f.ctx, f.editor, initial.ID); err != nil {
+	if _, err := f.suggestions.Dismiss(f.ctx, f.editor, initial.ID, domain.DismissInput{}); err != nil {
 		t.Fatal(err)
 	}
 	f.suggestions.Evaluate(f.ctx, app.AdviceEvent{Trigger: advisor.TriggerPlantCreated, PlantID: plant.ID})

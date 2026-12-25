@@ -240,7 +240,7 @@ flowchart TD
 | 10.1〜10.3 | 冬の期間の取り込みの警告 | WinterAdvisor、`domain.WinterSeason` | `TodayList.householdAdvice` |
 | 10.4 | 植物マスタの「冬は室内で管理する」と出典 | `species.winter_indoor`、`db/seeds/species.yaml` | — |
 | 10.5、11.1、11.3 | 規則ごとに世帯に1件にまとめる | SuggestionService（まとめた助言）、`suggestion_targets` | `TodayList.householdAdvice` |
-| 10.6、10.7、11.2、11.4 | メンバーごとの非表示・この冬は再表示しない | SuggestionService、`advice_hides`、Authorizer（`ActionAdviceHide`） | `POST /suggestions/{sid}/dismiss` の `muteThisSeason`、`Suggestion.mutableForSeason` |
+| 10.6、10.7、11.2、11.4 | メンバーごとの非表示・この冬は再表示しない | SuggestionService、`advice_hides`、Authorizer（`ActionRead`） | `POST /suggestions/{sid}/dismiss` の `muteThisSeason`、`Suggestion.mutableForSeason` |
 | 11.5 | 置き場所の変化で作り直す | `TriggerPlacementChanged`、PlantService、LocationService | 変更通知 |
 | 11.6 | 編集画面の注意 | アプリ | `Species.winterIndoor`、`Household.winterSeason` |
 | 10.8、10.9 | 通知を増やさない・理由 | WinterAdvisor（`reasonParams`）、アプリ | — |
@@ -505,10 +505,11 @@ type WeatherAdvice interface {
 
 #### メンバーごとの非表示（`internal/app/suggestion.go`、2026-12-23 追加、要件10-6・10-7・11-2〜11-4）
 - **非表示**：まとめた提案の見送り（`POST /suggestions/{sid}/dismiss`）は、提案の状態を変えず、見送ったメンバーについて、その時点の対象の植物を `advice_hides` に（メンバー、植物、まとめの鍵、非表示の最後の日 = 今日）で書く。ほかのメンバーの画面は変わらない
-- **この冬は再表示しない**：要求の本文 `{ "muteThisSeason": true }` なら、非表示の最後の日を、その冬の最後の日にする。受け付けるのは冬の警告（`winter:winter_indoor`）だけで、ほかの提案に true を送ると `400 mute_not_supported`。すでに行があれば、最後の日を遅いほうにする
+- **この冬は再表示しない**：要求の本文 `{ "muteThisSeason": true }` なら、非表示の最後の日を、その冬の最後の日にする。受け付けるのは冬の警告（`winter:winter_indoor`）だけで、ほかの提案に true を送ると `422 validation_failed`（`fields.muteThisSeason = invalid`）。すでに行があれば、最後の日を遅いほうにする（タスク 8.5 で、はじめの案の `400 mute_not_supported` から改めた。入力の内容の誤りは 422 にそろえ、採用の `date` と同じ返し方にするため。新しいエラーコードも作らない）
 - **植物ごとに持つ理由**：同じ日に対象の植物が増えたら、増えた植物だけが見送ったメンバーにも出て、減ったときは何も出ない（要件11-3）。次の冬は、最後の日を過ぎているので、また出る
-- **権限**：まとめた提案の非表示は、閲覧者を含む世帯の全員ができる（新しい操作 `ActionAdviceHide`）。世帯の記録もほかのメンバーの画面も変えないため。まとめない提案（植え替え・タスクへの助言）の見送りは、これまでどおり編集者以上で、世帯で1つの状態
-- **応答**：見送ったメンバーから見た提案（非表示を除いた対象の植物。空になりうる）を返す
+- **権限**：まとめた提案の非表示は、閲覧者を含む世帯の全員ができる（タスク 8.2 で、はじめの案の新しい操作 `ActionAdviceHide` は作らず、同じ範囲の `ActionRead` を使った）。権限の判定は、`muteThisSeason` の検証より先に行う。世帯の記録もほかのメンバーの画面も変えないため。まとめない提案（植え替え・タスクへの助言）の見送りは、これまでどおり編集者以上で、世帯で1つの状態
+- **応答**：見送った提案（`Suggestion`。`status` は `pending` のまま）を返す（タスク 8.2 で、はじめの案の「非表示を除いた対象の植物」は返さないことにした。見送りの応答の型を変えないため。アプリは変更通知か一覧の取り直しで表示をそろえる）
+- **タスク 8.5 の作り**（2026-12-25）：`domain.GroupWinterIndoor`・`Suggestion.MutableForSeason()`（冬の警告なら true）・`DismissInput{MuteThisSeason}`。`SuggestionService.Dismiss` は、`muteThisSeason` なら、世帯の半球（`SuggestionRepository.HemisphereOf`）と今日から `WinterSeason` で冬の最後の日を決め、`Hide` の最後の日にする（冬でない日は、備えとして今日まで）。HTTP は本文を任意で受け取り、応答の `Suggestion.mutableForSeason` を返す
 - **変更通知**：世帯に `suggestion` の変更通知を送る。ほかのメンバーは取り直しても表示が変わらず、見送ったメンバーのほかの端末は表示がそろう
 - **取り消し**：再表示しないを取り消す操作は作らない（次の冬に戻るため。必要になれば backlog）
 - 応答の `Suggestion` に `mutableForSeason: boolean` を加える（冬の警告なら true）。アプリは true のときだけ「確認したので、この冬は再表示しない」のチェックボックスを出す

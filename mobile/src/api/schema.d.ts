@@ -916,7 +916,8 @@ export interface paths {
          * 提案を見送る（編集者以上。まとめた助言は閲覧者も）
          * @description 同じ提案（重複防止のキーが同じもの）は、このあと作らない（要件17-6）。採用・見送り済みなら `409 already_responded`。
          *     まとめた助言（`TodayList.householdAdvice`。weather-advice 要件11-2）は、提案の状態を変えず、見送ったメンバーにだけ、いまの対象の植物を今日の間は示さない。
-         *     ほかのメンバーには出続け、応答の `status` も `pending` のまま。閲覧者を含む世帯の全員ができる。撤回された助言なら `409 already_responded`
+         *     ほかのメンバーには出続け、応答の `status` も `pending` のまま。閲覧者を含む世帯の全員ができる。撤回された助言なら `409 already_responded`。
+         *     冬の警告（`mutableForSeason` が true の提案）は、本文の `muteThisSeason` で「確認したので、この冬は再表示しない」を選べる（weather-advice 要件10-7）
          */
         post: operations["dismissSuggestion"];
         delete?: never;
@@ -1594,6 +1595,11 @@ export interface components {
             status: components["schemas"]["SuggestionStatus"];
             /** @description 採用・見送りした日時。未回答なら、項目がない */
             respondedAt?: components["schemas"]["DateTime"];
+            /**
+             * @description 見送るときに「確認したので、この冬は再表示しない」（`DismissSuggestionRequest.muteThisSeason`）を選べる提案か。
+             *     冬の取り込みの警告だけ true（weather-advice 要件10-7）。アプリは true のときだけチェックボックスを出す
+             */
+            mutableForSeason: boolean;
         };
         /**
          * @description ユーザーの対応（`pending`：未回答、`accepted`：採用、`dismissed`：見送り）。値は今後も追加されうる
@@ -1603,6 +1609,13 @@ export interface components {
         AcceptSuggestionRequest: {
             /** @description 任意。提案日を変えて採用するときの予定日（`YYYY-MM-DD`）。形式の誤りと、`create_task` 以外の提案に送った場合は `fields.date = invalid` */
             date?: string;
+        };
+        DismissSuggestionRequest: {
+            /**
+             * @description 任意。true なら、見送ったメンバーに、いまの対象の植物を、その冬の期間の最後の日まで示さない（ほかのメンバーには出続け、
+             *     あとで対象になった植物と、次の冬にはまた示す）。`mutableForSeason` が false の提案に true を送ると `422`・`fields.muteThisSeason = invalid`
+             */
+            muteThisSeason?: boolean;
         };
         SuggestionAcceptResult: {
             suggestion: components["schemas"]["Suggestion"];
@@ -3519,7 +3532,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DismissSuggestionRequest"];
+            };
+        };
         responses: {
             /** @description 見送った提案 */
             200: {
@@ -3535,6 +3552,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
             500: components["responses"]["Internal"];
         };
     };

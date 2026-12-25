@@ -223,6 +223,18 @@ func (r *SuggestionRepository) HouseholdOf(ctx context.Context, id uuid.UUID) (u
 	return householdID, nil
 }
 
+// HemisphereOf は、世帯の半球を返す。世帯がなければ domain.ErrNotFound を返す。
+func (r *SuggestionRepository) HemisphereOf(ctx context.Context, householdID uuid.UUID) (domain.Hemisphere, error) {
+	h, err := r.q.GetHousehold(ctx, householdID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", domain.ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("get household: %w", err)
+	}
+	return toDomainHousehold(h).Hemisphere, nil
+}
+
 // TimeZoneOf は、世帯のタイムゾーンを返す。
 func (r *SuggestionRepository) TimeZoneOf(ctx context.Context, householdID uuid.UUID) (string, error) {
 	tz, err := r.q.GetHouseholdTimeZone(ctx, householdID)

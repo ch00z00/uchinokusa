@@ -32,6 +32,8 @@ type SuggestionRepository interface {
 	// HouseholdOf は、提案が属する世帯の ID を返す。提案がなければ domain.ErrNotFound を返す。
 	HouseholdOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	TimeZoneOf(ctx context.Context, householdID uuid.UUID) (string, error)
+	// HemisphereOf は、世帯の半球を返す（冬の期間の最後の日を決めるため）。
+	HemisphereOf(ctx context.Context, householdID uuid.UUID) (domain.Hemisphere, error)
 	// ListActive は、on の日に有効な（未回答で、有効期間の中の）提案を、作った順に返す。
 	ListActive(ctx context.Context, householdID uuid.UUID, on civil.Date) ([]domain.Suggestion, error)
 	// Accept は、提案の行をロックして採用する（domain.PlanAcceptance）。タスクを作る提案なら、同じトランザクションでタスクを作る。
@@ -321,25 +323,44 @@ func (s *SuggestionService) Accept(ctx context.Context, userID, suggestionID uui
 // Dismiss は、提案を見送る。同じ重複防止のキーの提案は、このあと作らない（要件17-6）。編集者以上ができる。
 // まとめた助言（weather-advice 要件11-2）は、世帯の状態を変えず、見送ったメンバーに、いまの対象の植物を今日まで示さない。
 // 世帯の記録もほかのメンバーの画面も変えないので、閲覧者を含む世帯の全員ができる（要件11-4）。
-func (s *SuggestionService) Dismiss(ctx context.Context, userID, suggestionID uuid.UUID) (domain.Suggestion, error) {
+// 冬の警告で in.MuteThisSeason なら、その冬の最後の日まで示さない（要件10-7）。ほかの提案で選ぶと入力の誤りにする。
+func (s *SuggestionService) Dismiss(ctx context.Context, userID, suggestionID uuid.UUID, in domain.DismissInput) (domain.Suggestion, error) {
 	householdID, groupKey, err := s.repo.Scope(ctx, suggestionID)
 	if err != nil {
 		return domain.Suggestion{}, err
 	}
+	// 「この冬は再表示しない」は冬の警告だけで選べる。権限の判定のあとで確かめる（権限のない人に提案の種類を明かさない）
+	muteNotSupported := in.MuteThisSeason && !(domain.Suggestion{GroupKey: groupKey}).MutableForSeason()
 	if groupKey == "" {
 		if _, err := s.authz.Require(ctx, userID, householdID, domain.ActionTaskWrite); err != nil {
 			return domain.Suggestion{}, err
+		}
+		if muteNotSupported {
+			return domain.Suggestion{}, &domain.ValidationError{Fields: map[string]string{"muteThisSeason": "invalid"}}
 		}
 		return s.repo.Dismiss(ctx, householdID, suggestionID, userID)
 	}
 	if _, err := s.authz.Require(ctx, userID, householdID, domain.ActionRead); err != nil {
 		return domain.Suggestion{}, err
 	}
-	today, err := s.today(ctx, householdID)
+	if muteNotSupported {
+		return domain.Suggestion{}, &domain.ValidationError{Fields: map[string]string{"muteThisSeason": "invalid"}}
+	}
+	until, err := s.today(ctx, householdID)
 	if err != nil {
 		return domain.Suggestion{}, err
 	}
-	return s.repo.Hide(ctx, householdID, suggestionID, userID, today)
+	if in.MuteThisSeason {
+		// その冬の最後の日まで。冬の警告は冬の期間にだけ作るので、冬でないことはふつうないが、そのときは今日までにとどめる
+		hemisphere, err := s.repo.HemisphereOf(ctx, householdID)
+		if err != nil {
+			return domain.Suggestion{}, err
+		}
+		if _, end, ok := domain.WinterSeason(until, hemisphere); ok {
+			until = end
+		}
+	}
+	return s.repo.Hide(ctx, householdID, suggestionID, userID, until)
 }
 
 // authorize は、提案の世帯で、タスクの権限を確かめる。入力の検証より先に行う。

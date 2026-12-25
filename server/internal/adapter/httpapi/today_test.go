@@ -98,7 +98,7 @@ func TestGetToday(t *testing.T) {
 		}
 		item := got.Items[0]
 		const wantPlant = `{"id":"01920000-0000-7000-8000-0000000000d1","locationId":"01920000-0000-7000-8000-0000000000c1","locationName":"リビング","name":"モンステラ"}`
-		wantSuggestion := `{"action":"skip_today","id":"01920000-0000-7000-8000-0000000000b1","kind":"avoid","messageKey":"weather.rain","messageParams":{"mm":10},` +
+		wantSuggestion := `{"action":"skip_today","id":"01920000-0000-7000-8000-0000000000b1","kind":"avoid","messageKey":"weather.rain","messageParams":{"mm":10},"mutableForSeason":false,` +
 			`"providerId":"weather.v1","reasonKey":"weather.rain.reason","reasonParams":{},"status":"pending","taskId":"` + testTask.ID.String() + `","validFrom":"2026-11-04","validUntil":"2026-11-04"}`
 		if item.Task.Id != testTask.ID || string(item.Plant) != wantPlant || item.OverdueDays != 2 || len(item.Suggestions) != 1 || string(item.Suggestions[0]) != wantSuggestion {
 			t.Errorf("item = %s\n%s", item.Plant, item.Suggestions)
@@ -137,7 +137,7 @@ func TestGetToday(t *testing.T) {
 			t.Errorf("weather = %s\nwant      %s", got["weather"], wantWeather)
 		}
 		const wantAdvice = `[{"plantId":"01920000-0000-7000-8000-0000000000d2","plantName":"ローズマリー","suggestion":{"action":"info","id":"01920000-0000-7000-8000-0000000000b2",` +
-			`"kind":"do","messageKey":"weather.heat_outdoor","messageParams":{"plantName":"ローズマリー"},"plantId":"01920000-0000-7000-8000-0000000000d2",` +
+			`"kind":"do","messageKey":"weather.heat_outdoor","messageParams":{"plantName":"ローズマリー"},"mutableForSeason":false,"plantId":"01920000-0000-7000-8000-0000000000d2",` +
 			`"providerId":"weather.v1","reasonKey":"weather.heat_outdoor.reason","reasonParams":{"tempMax":36,"threshold":35},"status":"pending",` +
 			`"validFrom":"2026-11-04","validUntil":"2026-11-04"}}]`
 		if string(got["plantAdvice"]) != wantAdvice {
@@ -146,7 +146,7 @@ func TestGetToday(t *testing.T) {
 		// まとめた助言は、植物を持たない提案と、対象の植物の一覧（weather-advice 要件11-1）
 		const wantHousehold = `[{"plants":[{"plantId":"01920000-0000-7000-8000-0000000000d2","plantName":"ローズマリー"},` +
 			`{"plantId":"01920000-0000-7000-8000-0000000000d3","plantName":"レモン"}],` +
-			`"suggestion":{"action":"info","id":"01920000-0000-7000-8000-0000000000b3","kind":"do","messageKey":"weather.wind_outdoor","messageParams":{},` +
+			`"suggestion":{"action":"info","id":"01920000-0000-7000-8000-0000000000b3","kind":"do","messageKey":"weather.wind_outdoor","messageParams":{},"mutableForSeason":false,` +
 			`"providerId":"weather.v1","reasonKey":"weather.wind_outdoor.reason","reasonParams":{"threshold":15,"windMax":16},"status":"pending",` +
 			`"validFrom":"2026-11-04","validUntil":"2026-11-04"}}]`
 		if string(got["householdAdvice"]) != wantHousehold {

@@ -85,6 +85,19 @@ func (s Suggestion) expiredOn(d civil.Date) bool {
 	return !s.ValidUntil.IsZero() && d.After(s.ValidUntil)
 }
 
+// GroupWinterIndoor は、冬の取り込みの警告のまとめの鍵である（weather-advice 要件10）。
+const GroupWinterIndoor = "winter:winter_indoor"
+
+// MutableForSeason は、見送るときに「確認したので、この冬は再表示しない」を選べる提案かを返す（要件10-7）。
+func (s Suggestion) MutableForSeason() bool {
+	return s.GroupKey == GroupWinterIndoor
+}
+
+// DismissInput は、提案の見送りの入力である。
+type DismissInput struct {
+	MuteThisSeason bool // 冬の警告だけ。見送ったメンバーに、その冬の期間が終わるまで、いまの対象の植物を示さない
+}
+
 // AcceptInput は、提案の採用の入力（未検証）である。
 type AcceptInput struct {
 	Date *string // create_task の提案で、提案日を変えて採用するときの日付（要件17-5）

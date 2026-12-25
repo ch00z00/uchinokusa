@@ -158,3 +158,21 @@ func TestCheckDismiss(t *testing.T) {
 		}
 	}
 }
+
+// 「この冬は再表示しない」を選べるのは、冬の取り込みの警告だけである（weather-advice 要件10-7）。
+func TestSuggestion_MutableForSeason(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		groupKey string
+		want     bool
+	}{
+		{domain.GroupWinterIndoor, true},
+		{"weather:cold_outdoor", false}, // 寒さの助言は予報で決まるので、冬の間ずっと消す選び方はない
+		{"weather:heat_outdoor", false},
+		{"", false}, // まとめない提案（植え替え・タスクへの助言）
+	} {
+		if got := (domain.Suggestion{GroupKey: tc.groupKey}).MutableForSeason(); got != tc.want {
+			t.Errorf("MutableForSeason(%q) = %v, want %v", tc.groupKey, got, tc.want)
+		}
+	}
+}

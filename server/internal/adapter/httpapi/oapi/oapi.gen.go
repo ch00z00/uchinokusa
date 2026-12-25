@@ -906,6 +906,13 @@ type Device struct {
 	TimeZone string   `json:"timeZone"`
 }
 
+// DismissSuggestionRequest defines model for DismissSuggestionRequest.
+type DismissSuggestionRequest struct {
+	// MuteThisSeason 任意。true なら、見送ったメンバーに、いまの対象の植物を、その冬の期間の最後の日まで示さない（ほかのメンバーには出続け、
+	// あとで対象になった植物と、次の冬にはまた示す）。`mutableForSeason` が false の提案に true を送ると `422`・`fields.muteThisSeason = invalid`
+	MuteThisSeason *bool `json:"muteThisSeason,omitempty"`
+}
+
 // Error すべてのエラーレスポンスの共通の形。
 // エラーの種類によっては、衝突の内容（誰がいつ完了したか、など）の項目が追加される。
 type Error struct {
@@ -1427,6 +1434,10 @@ type Suggestion struct {
 	MessageKey    string                 `json:"messageKey"`
 	MessageParams map[string]interface{} `json:"messageParams"`
 
+	// MutableForSeason 見送るときに「確認したので、この冬は再表示しない」（`DismissSuggestionRequest.muteThisSeason`）を選べる提案か。
+	// 冬の取り込みの警告だけ true（weather-advice 要件10-7）。アプリは true のときだけチェックボックスを出す
+	MutableForSeason bool `json:"mutableForSeason"`
+
 	// PlantId 対象の植物。植物への提案でなければ、項目がない
 	PlantId *openapi_types.UUID `json:"plantId,omitempty"`
 
@@ -1850,6 +1861,9 @@ type UpdateCareRecordJSONRequestBody = UpdateCareRecordRequest
 
 // AcceptSuggestionJSONRequestBody defines body for AcceptSuggestion for application/json ContentType.
 type AcceptSuggestionJSONRequestBody = AcceptSuggestionRequest
+
+// DismissSuggestionJSONRequestBody defines body for DismissSuggestion for application/json ContentType.
+type DismissSuggestionJSONRequestBody = DismissSuggestionRequest
 
 // UpdateCareTaskJSONRequestBody defines body for UpdateCareTask for application/json ContentType.
 type UpdateCareTaskJSONRequestBody = UpdateCareTaskRequest
@@ -8177,6 +8191,7 @@ func (response AcceptSuggestion500JSONResponse) VisitAcceptSuggestionResponse(w 
 
 type DismissSuggestionRequestObject struct {
 	SuggestionId SuggestionId `json:"suggestionId"`
+	Body         *DismissSuggestionJSONRequestBody
 }
 
 type DismissSuggestionResponseObject interface {
@@ -8263,6 +8278,20 @@ func (response DismissSuggestion409JSONResponse) VisitDismissSuggestionResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissSuggestion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response DismissSuggestion422JSONResponse) VisitDismissSuggestionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10497,6 +10526,16 @@ func (sh *strictHandler) DismissSuggestion(w http.ResponseWriter, r *http.Reques
 	var request DismissSuggestionRequestObject
 
 	request.SuggestionId = suggestionId
+
+	var body DismissSuggestionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.DismissSuggestion(ctx, request.(DismissSuggestionRequestObject))

@@ -38,6 +38,7 @@ type fakeSuggestions struct {
 	saveGroupErr    error
 	retractedGroups []groupRetraction
 	hidden          []hideCall
+	hemisphere      domain.Hemisphere // 空なら北半球
 }
 
 type savedGroup struct {
@@ -147,6 +148,10 @@ func (f *fakeSuggestions) HouseholdOf(_ context.Context, id uuid.UUID) (uuid.UUI
 
 func (f *fakeSuggestions) TimeZoneOf(context.Context, uuid.UUID) (string, error) {
 	return "Asia/Tokyo", nil
+}
+
+func (f *fakeSuggestions) HemisphereOf(context.Context, uuid.UUID) (domain.Hemisphere, error) {
+	return f.hemisphere, nil
 }
 
 func (f *fakeSuggestions) ListActive(_ context.Context, householdID uuid.UUID, on civil.Date) ([]domain.Suggestion, error) {
@@ -592,7 +597,7 @@ func TestSuggestionService_Dismiss(t *testing.T) {
 		t.Parallel()
 		f := newSuggestionFixture()
 		id := f.addSuggestion(domain.SuggestionCreateTask)
-		s, err := f.service().Dismiss(t.Context(), f.editor, id)
+		s, err := f.service().Dismiss(t.Context(), f.editor, id, domain.DismissInput{})
 		if err != nil || s.Status != domain.SuggestionDismissed || s.RespondedBy.UUID != f.editor {
 			t.Errorf("suggestion = %+v, %v", s, err)
 		}
@@ -602,7 +607,7 @@ func TestSuggestionService_Dismiss(t *testing.T) {
 		t.Parallel()
 		f := newSuggestionFixture()
 		id := f.addSuggestion(domain.SuggestionCreateTask)
-		if _, err := f.service().Dismiss(t.Context(), f.viewer, id); !errors.Is(err, domain.ErrForbidden) {
+		if _, err := f.service().Dismiss(t.Context(), f.viewer, id, domain.DismissInput{}); !errors.Is(err, domain.ErrForbidden) {
 			t.Errorf("err = %v, want ErrForbidden", err)
 		}
 	})
@@ -751,6 +756,25 @@ func (f suggestionFixture) addGroup() uuid.UUID {
 	return s.ID
 }
 
+// addGroupAs は、on の日に有効な、未回答のまとめた助言を1件入れる。
+func (f suggestionFixture) addGroupAs(groupKey string, on civil.Date) uuid.UUID {
+	s := domain.Suggestion{
+		ID: uuid.Must(uuid.NewV7()), HouseholdID: f.household, Kind: domain.SuggestionDo, Action: domain.SuggestionInfo,
+		ValidFrom: on, ValidUntil: on, GroupKey: groupKey, DedupeKey: advisor.GroupDedupeKey(groupKey, on), Status: domain.SuggestionPending,
+	}
+	f.repo.byID[s.ID] = s
+	return s.ID
+}
+
+// serviceAt は、now を今の時刻とするサービスである。
+func (f suggestionFixture) serviceAt(now time.Time) *app.SuggestionService {
+	r, err := advisor.NewRegistry()
+	if err != nil {
+		panic(err)
+	}
+	return app.NewSuggestionService(f.repo, r, f.authz, func() time.Time { return now }, slog.New(slog.NewTextHandler(f.logs, nil)))
+}
+
 func TestSuggestionService_Dismiss_Group(t *testing.T) {
 	t.Parallel()
 
@@ -758,7 +782,7 @@ func TestSuggestionService_Dismiss_Group(t *testing.T) {
 		t.Parallel()
 		f := newSuggestionFixture()
 		id := f.addGroup()
-		s, err := f.service().Dismiss(t.Context(), f.viewer, id)
+		s, err := f.service().Dismiss(t.Context(), f.viewer, id, domain.DismissInput{})
 		if err != nil || s.Status != domain.SuggestionPending {
 			t.Fatalf("suggestion = %+v, err = %v", s, err)
 		}
@@ -772,11 +796,95 @@ func TestSuggestionService_Dismiss_Group(t *testing.T) {
 		t.Parallel()
 		f := newSuggestionFixture()
 		id := f.addGroup()
-		if _, err := f.service().Dismiss(t.Context(), f.stranger, id); !errors.Is(err, domain.ErrForbidden) && !errors.Is(err, domain.ErrNotFound) {
+		if _, err := f.service().Dismiss(t.Context(), f.stranger, id, domain.DismissInput{}); !errors.Is(err, domain.ErrForbidden) && !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("err = %v, want ErrForbidden or ErrNotFound", err)
 		}
 		if len(f.repo.hidden) != 0 {
 			t.Errorf("hidden = %+v", f.repo.hidden)
+		}
+	})
+
+	t.Run("冬の警告で「この冬は再表示しない」を選べば、その冬の最後の日まで非表示にする", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name       string
+			hemisphere domain.Hemisphere
+			now        time.Time
+			until      civil.Date
+		}{
+			{"北半球の12月は、次の年の2月末日まで", domain.HemisphereNorth, time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC), civil.Date{Year: 2027, Month: 2, Day: 28}},
+			{"北半球の1月は、その年の2月末日まで", "", time.Date(2028, 1, 10, 0, 0, 0, 0, time.UTC), civil.Date{Year: 2028, Month: 2, Day: 29}},
+			{"南半球は8月31日まで", domain.HemisphereSouth, time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), civil.Date{Year: 2026, Month: 8, Day: 31}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				f := newSuggestionFixture()
+				f.repo.hemisphere = tc.hemisphere
+				today := domain.TodayIn(tc.now, "Asia/Tokyo")
+				id := f.addGroupAs(domain.GroupWinterIndoor, today)
+				if _, err := f.serviceAt(tc.now).Dismiss(t.Context(), f.viewer, id, domain.DismissInput{MuteThisSeason: true}); err != nil {
+					t.Fatal(err)
+				}
+				if want := []hideCall{{id: id, user: f.viewer, until: tc.until}}; !reflect.DeepEqual(f.repo.hidden, want) {
+					t.Errorf("hidden = %+v, want %+v", f.repo.hidden, want)
+				}
+			})
+		}
+	})
+
+	t.Run("冬の期間でない日に選ばれたら、今日までにとどめる", func(t *testing.T) {
+		t.Parallel()
+		// 冬の警告は冬の期間にだけ作り、日をまたいだ見送りは有効期間切れで断るので、ふつうは起きない。備えとして今日までにとどめる
+		f := newSuggestionFixture()
+		now := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+		id := f.addGroupAs(domain.GroupWinterIndoor, civil.Date{Year: 2027, Month: 3, Day: 1})
+		if _, err := f.serviceAt(now).Dismiss(t.Context(), f.viewer, id, domain.DismissInput{MuteThisSeason: true}); err != nil {
+			t.Fatal(err)
+		}
+		if want := []hideCall{{id: id, user: f.viewer, until: civil.Date{Year: 2027, Month: 3, Day: 1}}}; !reflect.DeepEqual(f.repo.hidden, want) {
+			t.Errorf("hidden = %+v, want until today", f.repo.hidden)
+		}
+	})
+
+	t.Run("冬の警告でも、選ばなければ今日までの非表示にする", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		now := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+		id := f.addGroupAs(domain.GroupWinterIndoor, civil.Date{Year: 2026, Month: 12, Day: 24})
+		if _, err := f.serviceAt(now).Dismiss(t.Context(), f.viewer, id, domain.DismissInput{}); err != nil {
+			t.Fatal(err)
+		}
+		if want := []hideCall{{id: id, user: f.viewer, until: civil.Date{Year: 2026, Month: 12, Day: 24}}}; !reflect.DeepEqual(f.repo.hidden, want) {
+			t.Errorf("hidden = %+v", f.repo.hidden)
+		}
+	})
+
+	t.Run("冬の警告でない提案に「この冬は再表示しない」を送ると、入力の誤り", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		grouped, plain := f.addGroup(), f.addSuggestion(domain.SuggestionCreateTask)
+		for _, c := range []struct {
+			id   uuid.UUID
+			user uuid.UUID
+		}{{grouped, f.viewer}, {plain, f.editor}} {
+			_, err := f.service().Dismiss(t.Context(), c.user, c.id, domain.DismissInput{MuteThisSeason: true})
+			var v *domain.ValidationError
+			if !errors.As(err, &v) || v.Fields["muteThisSeason"] != "invalid" {
+				t.Errorf("err = %v, want fields.muteThisSeason = invalid", err)
+			}
+		}
+		if len(f.repo.hidden) != 0 || f.repo.byID[plain].Status != domain.SuggestionPending {
+			t.Errorf("hidden = %+v, plain = %s", f.repo.hidden, f.repo.byID[plain].Status)
+		}
+	})
+
+	t.Run("権限の判定は、入力の検証より先に行う", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		plain := f.addSuggestion(domain.SuggestionCreateTask)
+		// 閲覧者は、まとめない提案を見送れないので、入力の誤りより先に権限の誤りを返す
+		if _, err := f.service().Dismiss(t.Context(), f.viewer, plain, domain.DismissInput{MuteThisSeason: true}); !errors.Is(err, domain.ErrForbidden) {
+			t.Errorf("err = %v, want ErrForbidden", err)
 		}
 	})
 

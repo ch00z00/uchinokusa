@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -34,8 +35,9 @@ var testSuggestion = domain.Suggestion{
 
 // fakeSuggestionService は、app.SuggestionService の偽物である。受け取った日付を記録する。
 type fakeSuggestionService struct {
-	dates    []*string
-	accepted []domain.AcceptInput
+	dates     []*string
+	accepted  []domain.AcceptInput
+	dismissed []domain.DismissInput
 }
 
 func (f *fakeSuggestionService) List(_ context.Context, _, _ uuid.UUID, date *string) ([]domain.Suggestion, error) {
@@ -56,7 +58,15 @@ func (f *fakeSuggestionService) Accept(_ context.Context, _, id uuid.UUID, in do
 	return s, testTask, nil
 }
 
-func (f *fakeSuggestionService) Dismiss(_ context.Context, _, id uuid.UUID) (domain.Suggestion, error) {
+func (f *fakeSuggestionService) Dismiss(_ context.Context, _, id uuid.UUID, in domain.DismissInput) (domain.Suggestion, error) {
+	f.dismissed = append(f.dismissed, in)
+	if id == winterSuggestionID {
+		if !in.MuteThisSeason {
+			return domain.Suggestion{}, &domain.ValidationError{Fields: map[string]string{"muteThisSeason": "invalid"}}
+		}
+		return domain.Suggestion{ID: id, GroupKey: domain.GroupWinterIndoor, Kind: domain.SuggestionDo, Action: domain.SuggestionInfo,
+			ValidFrom: civil.Date{Year: 2026, Month: 12, Day: 24}, Status: domain.SuggestionPending}, nil
+	}
 	if id != testSuggestion.ID {
 		return domain.Suggestion{}, &domain.ConflictError{Code: domain.ConflictSuggestionExpired}
 	}
@@ -71,7 +81,7 @@ func newSuggestionRouter(t *testing.T, svc *fakeSuggestionService) http.Handler 
 	return httpapi.NewRouter(httpapi.Deps{Logger: logger, Verifier: fakeVerifier{}, Accounts: &fakeAccounts{}, Suggestions: svc})
 }
 
-const wantSuggestionJSON = `{"action":"create_task","id":"01920000-0000-7000-8000-0000000000b2","kind":"do","messageKey":"repotting.initial","messageParams":{},` +
+const wantSuggestionJSON = `{"action":"create_task","id":"01920000-0000-7000-8000-0000000000b2","kind":"do","messageKey":"repotting.initial","messageParams":{},"mutableForSeason":false,` +
 	`"plantId":"01920000-0000-7000-8000-0000000000d1","proposedDate":"2027-05-01","providerId":"repotting.v1","reasonKey":"repotting.initial.reason",` +
 	`"reasonParams":{"species":"モンステラ"},"status":"pending","taskKind":"repotting","validFrom":"2026-11-06"}`
 
@@ -148,6 +158,36 @@ func TestDismissSuggestion(t *testing.T) {
 			t.Errorf("status = %d (%s)", rec.Code, rec.Body.String())
 		}
 	})
+}
+
+// winterSuggestionID は、冬の警告の ID である。偽物のサービスは、「この冬は再表示しない」なしの見送りを入力の誤りにする
+// （本物の決まりではなく、本文が届いたことと、入力の誤りの変換を確かめるため）。
+var winterSuggestionID = uuid.MustParse("01920000-0000-7000-8000-0000000000ba")
+
+// 見送りの本文の muteThisSeason を受け取り、冬の警告には mutableForSeason を true で返す（weather-advice 要件10-7）。
+// 本文は任意で、なければ選ばなかったものとする。
+func TestDismissSuggestion_MuteThisSeason(t *testing.T) {
+	t.Parallel()
+	svc := &fakeSuggestionService{}
+	router := newSuggestionRouter(t, svc)
+	url := "/v1/suggestions/" + winterSuggestionID.String() + "/dismiss"
+
+	rec := serve(t, router, http.MethodPost, url, "Bearer "+validToken, `{"muteThisSeason": true}`)
+	got := decode[struct {
+		MutableForSeason *bool `json:"mutableForSeason"`
+		GroupKey         *string
+	}](t, rec)
+	if rec.Code != http.StatusOK || got.MutableForSeason == nil || !*got.MutableForSeason {
+		t.Fatalf("status = %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec = serve(t, router, http.MethodPost, url, "Bearer "+validToken, "")
+	if e := decode[errorBody](t, rec); rec.Code != http.StatusUnprocessableEntity || e.Fields["muteThisSeason"] != "invalid" {
+		t.Errorf("without body: status = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if want := []domain.DismissInput{{MuteThisSeason: true}, {}}; !slices.Equal(svc.dismissed, want) {
+		t.Errorf("dismissed = %+v, want %+v", svc.dismissed, want)
+	}
 }
 
 // groupedSuggestionID は、まとめた助言の ID である。偽物のサービスは、採用を not_acceptable にする（weather-advice 要件11-2）。

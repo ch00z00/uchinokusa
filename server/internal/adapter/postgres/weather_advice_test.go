@@ -221,7 +221,7 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 
 	// 6. アリスが見送ると、アリスの画面からだけ消え、ボブには出続ける（要件11-2）。予報が変わって戻っても、
 	// 日次のジョブでも、その日のうちはアリスに示さない（要件7-6）
-	if _, err := suggestions.Dismiss(ctx, alice, heat); err != nil {
+	if _, err := suggestions.Dismiss(ctx, alice, heat, domain.DismissInput{}); err != nil {
 		t.Fatal(err)
 	}
 	setMaxAndFetch(20)
@@ -240,7 +240,7 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 		t.Fatalf("after a plant was added: bob = %v", got)
 	}
 	// 閲覧者のボブも見送れ、アリスの表示は変わらない
-	if _, err := suggestions.Dismiss(ctx, bob, heat); err != nil {
+	if _, err := suggestions.Dismiss(ctx, bob, heat, domain.DismissInput{}); err != nil {
 		t.Fatal(err)
 	}
 	if heatFor(bob) != nil || !slices.Equal(heatFor(alice), []string{"ゆず"}) {

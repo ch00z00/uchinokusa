@@ -17,7 +17,7 @@ import (
 
 // 冬の取り込みの警告（weather-advice タスク 8.4）を、本番と同じプロバイダの組み合わせで、日次のジョブと実際の DB に通して確かめる。
 // 世帯の地域が未設定（予報がない）でも出ること、見送りはその日だけで翌日にはまた出ること、ほかのメンバーには出続けること、
-// プッシュ通知を送らないことを確かめる（要件10-1・10-6・10-8）。
+// 「この冬は再表示しない」（タスク 8.5）、プッシュ通知を送らないことを確かめる（要件10-1・10-6・10-7・10-8）。
 func TestWinterAdvice_WithDatabase(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -96,7 +96,7 @@ func TestWinterAdvice_WithDatabase(t *testing.T) {
 	}
 
 	t.Run("見送ったメンバーには、その日のうちは示さず、ほかのメンバーには出続ける", func(t *testing.T) {
-		if _, err := svc.Dismiss(ctx, bob, first.id); err != nil { // 閲覧者も見送れる
+		if _, err := svc.Dismiss(ctx, bob, first.id, domain.DismissInput{}); err != nil { // 閲覧者も見送れる
 			t.Fatal(err)
 		}
 		runDaily(dec24.Add(3 * time.Hour)) // 同じ日に作り直しても、見送りは効いたまま
@@ -115,11 +115,46 @@ func TestWinterAdvice_WithDatabase(t *testing.T) {
 			t.Errorf("bob on 12-25 = %+v, want a new warning", got)
 		}
 	})
+	t.Run("「この冬は再表示しない」を選んだメンバーには、そのときの植物を冬の最後の日まで示さない（要件10-7）", func(t *testing.T) {
+		dec25 := dec24.AddDate(0, 0, 1)
+		svc := runDaily(dec25)
+		if _, err := svc.Dismiss(ctx, alice, winterFor(dec25, alice).id, domain.DismissInput{MuteThisSeason: true}); err != nil {
+			t.Fatal(err)
+		}
+		dec26 := dec25.AddDate(0, 0, 1)
+		runDaily(dec26)
+		if got := winterFor(dec26, alice); got.plants != nil {
+			t.Errorf("alice on 12-26 = %+v, want hidden", got)
+		}
+		if got := winterFor(dec26, bob); !slices.Equal(got.plants, []string{"ガジュマル", "モンステラ"}) {
+			t.Errorf("bob on 12-26 = %+v, want shown", got)
+		}
+		// あとで対象になった植物だけは示す
+		plant("パキラ", "pachira-glabra", balcony)
+		dec27 := dec26.AddDate(0, 0, 1)
+		runDaily(dec27)
+		if got := winterFor(dec27, alice); !slices.Equal(got.plants, []string{"パキラ"}) {
+			t.Errorf("alice on 12-27 = %+v, want only the new plant", got)
+		}
+		// 冬の最後の日まで効く
+		feb28 := time.Date(2027, 2, 28, 6, 0, 0, 0, jst)
+		runDaily(feb28)
+		if got := winterFor(feb28, alice); !slices.Equal(got.plants, []string{"パキラ"}) {
+			t.Errorf("alice on 02-28 = %+v, want only the new plant", got)
+		}
+	})
 	t.Run("冬が明けたら出さない", func(t *testing.T) {
 		mar1 := time.Date(2027, 3, 1, 6, 0, 0, 0, jst)
 		runDaily(mar1)
 		if got := winterFor(mar1, alice); got.plants != nil {
 			t.Errorf("alice on 03-01 = %+v, want none", got)
+		}
+	})
+	t.Run("次の冬には、また示す", func(t *testing.T) {
+		dec1 := time.Date(2027, 12, 1, 6, 0, 0, 0, jst)
+		runDaily(dec1)
+		if got := winterFor(dec1, alice); !slices.Equal(got.plants, []string{"ガジュマル", "パキラ", "モンステラ"}) {
+			t.Errorf("alice on 2027-12-01 = %+v", got)
 		}
 	})
 	t.Run("冬の警告のために、プッシュ通知を送らない", func(t *testing.T) {
