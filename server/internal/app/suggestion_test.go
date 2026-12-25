@@ -33,6 +33,57 @@ type fakeSuggestions struct {
 	retractedAll  []string // RetractProvider で撤回したプロバイダ
 	retractAllErr error
 	retractErr    error
+	// まとめた助言（weather-advice 要件11）
+	savedGroups     []savedGroup
+	saveGroupErr    error
+	retractedGroups []groupRetraction
+	hidden          []hideCall
+}
+
+type savedGroup struct {
+	suggestion domain.Suggestion
+	plants     []uuid.UUID
+}
+
+type groupRetraction struct {
+	providerID string
+	validFrom  civil.Date
+	keep       []string
+}
+
+type hideCall struct {
+	id, user uuid.UUID
+	until    civil.Date
+}
+
+func (f *fakeSuggestions) SaveGroup(_ context.Context, s domain.Suggestion, plantIDs []uuid.UUID) (domain.Suggestion, bool, error) {
+	if f.saveGroupErr != nil {
+		return domain.Suggestion{}, false, f.saveGroupErr
+	}
+	f.savedGroups = append(f.savedGroups, savedGroup{suggestion: s, plants: plantIDs})
+	return s, true, nil
+}
+
+func (f *fakeSuggestions) RetractGroups(_ context.Context, householdID uuid.UUID, providerID string, validFrom civil.Date, keep []string) error {
+	f.retractedGroups = append(f.retractedGroups, groupRetraction{providerID: providerID, validFrom: validFrom, keep: keep})
+	return nil
+}
+
+func (f *fakeSuggestions) Scope(_ context.Context, id uuid.UUID) (uuid.UUID, string, error) {
+	s, ok := f.byID[id]
+	if !ok {
+		return uuid.Nil, "", domain.ErrNotFound
+	}
+	return s.HouseholdID, s.GroupKey, nil
+}
+
+func (f *fakeSuggestions) Hide(_ context.Context, householdID, id, userID uuid.UUID, until civil.Date) (domain.Suggestion, error) {
+	s := f.byID[id]
+	if err := domain.CheckDismiss(s); err != nil {
+		return domain.Suggestion{}, err
+	}
+	f.hidden = append(f.hidden, hideCall{id: id, user: userID, until: until})
+	return s, nil
 }
 
 type retraction struct {
@@ -137,6 +188,8 @@ type fakeAdvisor struct {
 	err       error
 	panics    bool
 	got       []advisor.Context
+	// propose があれば、proposals・err の代わりに、植物ごとの提案を返す
+	propose func(in advisor.Context) ([]advisor.Proposal, error)
 }
 
 func (a *fakeAdvisor) ID() string                  { return a.id }
@@ -145,6 +198,9 @@ func (a *fakeAdvisor) Advise(_ context.Context, in advisor.Context) ([]advisor.P
 	a.got = append(a.got, in)
 	if a.panics {
 		panic("boom")
+	}
+	if a.propose != nil {
+		return a.propose(in)
 	}
 	return a.proposals, a.err
 }
@@ -548,6 +604,190 @@ func TestSuggestionService_Dismiss(t *testing.T) {
 		id := f.addSuggestion(domain.SuggestionCreateTask)
 		if _, err := f.service().Dismiss(t.Context(), f.viewer, id); !errors.Is(err, domain.ErrForbidden) {
 			t.Errorf("err = %v, want ErrForbidden", err)
+		}
+	})
+}
+
+// groupedProposal は、今日（2026-11-06）の、まとめた助言の提案である（weather-advice 要件11-1）。
+func groupedProposal(groupKey string) advisor.Proposal {
+	today := civil.Date{Year: 2026, Month: 11, Day: 6}
+	return advisor.Proposal{
+		Kind: domain.SuggestionDo, Action: domain.SuggestionInfo, MessageKey: "m", ReasonKey: "r",
+		ReasonParams: map[string]any{"tempMax": 36.0}, ValidFrom: today, ValidUntil: today, GroupKey: groupKey,
+	}
+}
+
+func TestSuggestionService_EvaluateHousehold_Groups(t *testing.T) {
+	t.Parallel()
+	today := civil.Date{Year: 2026, Month: 11, Day: 6}
+
+	t.Run("あてはまった植物を、規則ごとに世帯に1件にまとめて保存し、ほかのまとめた助言を撤回する", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		p1, p2, p3 := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+		f.repo.plants = []uuid.UUID{p1, p2, p3}
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerDaily}, propose: func(in advisor.Context) ([]advisor.Proposal, error) {
+			switch in.Plant.ID {
+			case p1:
+				return []advisor.Proposal{groupedProposal("weather:heat_outdoor"), groupedProposal("weather:wind_outdoor")}, nil
+			case p2:
+				return []advisor.Proposal{groupedProposal("weather:heat_outdoor")}, nil
+			}
+			return nil, nil
+		}}
+		f.service(a).EvaluateHousehold(t.Context(), f.household, advisor.TriggerDaily)
+
+		if len(f.repo.savedGroups) != 2 {
+			t.Fatalf("saved groups = %+v", f.repo.savedGroups)
+		}
+		heat, wind := f.repo.savedGroups[0], f.repo.savedGroups[1]
+		if heat.suggestion.GroupKey != "weather:heat_outdoor" || !slices.Equal(heat.plants, []uuid.UUID{p1, p2}) ||
+			wind.suggestion.GroupKey != "weather:wind_outdoor" || !slices.Equal(wind.plants, []uuid.UUID{p1}) {
+			t.Errorf("heat = %+v, wind = %+v", heat, wind)
+		}
+		if s := heat.suggestion; s.HouseholdID != f.household || s.ProviderID != "weather.v1" || s.PlantID != uuid.Nil ||
+			s.DedupeKey != "weather:heat_outdoor:2026-11-06" || string(s.ReasonParams) != `{"tempMax":36}` {
+			t.Errorf("heat suggestion = %+v", s)
+		}
+		want := []groupRetraction{{providerID: "weather.v1", validFrom: today, keep: []string{"weather:heat_outdoor:2026-11-06", "weather:wind_outdoor:2026-11-06"}}}
+		if !reflect.DeepEqual(f.repo.retractedGroups, want) {
+			t.Errorf("retracted groups = %+v, want %+v", f.repo.retractedGroups, want)
+		}
+		if len(f.repo.byID) != 0 {
+			t.Errorf("grouped proposals were saved per plant: %+v", f.repo.byID)
+		}
+	})
+
+	t.Run("あてはまる植物がなければ、保存せず、その日のまとめた助言をすべて撤回する", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		f.repo.plants = []uuid.UUID{uuid.Must(uuid.NewV7())}
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerDaily}}
+		f.service(a).EvaluateHousehold(t.Context(), f.household, advisor.TriggerDaily)
+		if len(f.repo.savedGroups) != 0 || len(f.repo.retractedGroups) != 1 || len(f.repo.retractedGroups[0].keep) != 0 ||
+			f.repo.retractedGroups[0].validFrom != today {
+			t.Errorf("saved = %+v, retracted = %+v", f.repo.savedGroups, f.repo.retractedGroups)
+		}
+	})
+
+	t.Run("プロバイダが1つの植物で失敗したら、まとめた助言を保存も撤回もしない", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		p1, p2 := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+		f.repo.plants = []uuid.UUID{p1, p2}
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerDaily}, propose: func(in advisor.Context) ([]advisor.Proposal, error) {
+			if in.Plant.ID == p2 {
+				return nil, errors.New("advisor broke")
+			}
+			return []advisor.Proposal{groupedProposal("weather:heat_outdoor")}, nil
+		}}
+		f.service(a).EvaluateHousehold(t.Context(), f.household, advisor.TriggerDaily)
+		// 一部の植物だけでまとめると、失敗した植物が対象から外れてしまうため、前の1件をそのまま残す
+		if len(f.repo.savedGroups) != 0 || len(f.repo.retractedGroups) != 0 || !strings.Contains(f.logs.String(), "advisor broke") {
+			t.Errorf("saved = %+v, retracted = %+v, logs = %q", f.repo.savedGroups, f.repo.retractedGroups, f.logs.String())
+		}
+	})
+
+	t.Run("保存に失敗したまとめた助言は、撤回しない", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		f.repo.plants = []uuid.UUID{uuid.Must(uuid.NewV7())}
+		f.repo.saveGroupErr = errors.New("db down")
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerDaily}, proposals: []advisor.Proposal{groupedProposal("weather:heat_outdoor")}}
+		f.service(a).EvaluateHousehold(t.Context(), f.household, advisor.TriggerDaily)
+		if len(f.repo.retractedGroups) != 1 || !slices.Equal(f.repo.retractedGroups[0].keep, []string{"weather:heat_outdoor:2026-11-06"}) ||
+			!strings.Contains(f.logs.String(), "db down") {
+			t.Errorf("retracted = %+v, logs = %q", f.repo.retractedGroups, f.logs.String())
+		}
+	})
+
+	t.Run("検証を通らないまとめた提案は、保存せず記録する", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		f.repo.plants = []uuid.UUID{uuid.Must(uuid.NewV7())}
+		bad := groupedProposal("weather:heat_outdoor")
+		bad.Action = domain.SuggestionSkipToday // まとめた助言は情報だけ
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerDaily}, proposals: []advisor.Proposal{bad}}
+		f.service(a).EvaluateHousehold(t.Context(), f.household, advisor.TriggerDaily)
+		if len(f.repo.savedGroups) != 0 || !strings.Contains(f.logs.String(), "invalid grouped proposal") {
+			t.Errorf("saved = %+v, logs = %q", f.repo.savedGroups, f.logs.String())
+		}
+	})
+
+	t.Run("まとめない提案は、これまでどおり植物ごとに保存する", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		p1, p2 := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+		f.repo.plants = []uuid.UUID{p1, p2}
+		a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerDaily}, propose: func(in advisor.Context) ([]advisor.Proposal, error) {
+			return []advisor.Proposal{proposal("plain:" + in.Plant.ID.String())}, nil
+		}}
+		f.service(a).EvaluateHousehold(t.Context(), f.household, advisor.TriggerDaily)
+		if len(f.repo.byID) != 2 || len(f.repo.savedGroups) != 0 {
+			t.Errorf("per plant = %d, groups = %+v", len(f.repo.byID), f.repo.savedGroups)
+		}
+	})
+}
+
+// まとめた提案は、世帯の評価でしか作れない（1つの植物の評価では、ほかの植物があてはまるかわからないため）。
+func TestSuggestionService_Evaluate_IgnoresGroups(t *testing.T) {
+	t.Parallel()
+	f := newSuggestionFixture()
+	a := &fakeAdvisor{id: "weather.v1", triggers: []advisor.Trigger{advisor.TriggerPlantCreated}, proposals: []advisor.Proposal{groupedProposal("weather:heat_outdoor")}}
+	created := f.service(a).Evaluate(t.Context(), app.AdviceEvent{Trigger: advisor.TriggerPlantCreated, PlantID: f.plant})
+	if len(created) != 0 || len(f.repo.byID) != 0 || len(f.repo.savedGroups) != 0 || !strings.Contains(f.logs.String(), "grouped proposal") {
+		t.Errorf("created = %+v, groups = %+v, logs = %q", created, f.repo.savedGroups, f.logs.String())
+	}
+}
+
+// addGroup は、未回答のまとめた助言を1件入れる。
+func (f suggestionFixture) addGroup() uuid.UUID {
+	today := civil.Date{Year: 2026, Month: 11, Day: 6}
+	s := domain.Suggestion{
+		ID: uuid.Must(uuid.NewV7()), HouseholdID: f.household, Kind: domain.SuggestionDo, Action: domain.SuggestionInfo,
+		ValidFrom: today, ValidUntil: today, GroupKey: "weather:heat_outdoor", DedupeKey: "weather:heat_outdoor:2026-11-06", Status: domain.SuggestionPending,
+	}
+	f.repo.byID[s.ID] = s
+	return s.ID
+}
+
+func TestSuggestionService_Dismiss_Group(t *testing.T) {
+	t.Parallel()
+
+	t.Run("まとめた助言の見送りは、見送ったメンバーの今日までの非表示にする（閲覧者もできる）", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		id := f.addGroup()
+		s, err := f.service().Dismiss(t.Context(), f.viewer, id)
+		if err != nil || s.Status != domain.SuggestionPending {
+			t.Fatalf("suggestion = %+v, err = %v", s, err)
+		}
+		want := []hideCall{{id: id, user: f.viewer, until: civil.Date{Year: 2026, Month: 11, Day: 6}}}
+		if !reflect.DeepEqual(f.repo.hidden, want) || f.repo.byID[id].Status != domain.SuggestionPending {
+			t.Errorf("hidden = %+v, status = %s", f.repo.hidden, f.repo.byID[id].Status)
+		}
+	})
+
+	t.Run("世帯のメンバーでなければ、見送れない", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		id := f.addGroup()
+		if _, err := f.service().Dismiss(t.Context(), f.stranger, id); !errors.Is(err, domain.ErrForbidden) && !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("err = %v, want ErrForbidden or ErrNotFound", err)
+		}
+		if len(f.repo.hidden) != 0 {
+			t.Errorf("hidden = %+v", f.repo.hidden)
+		}
+	})
+
+	t.Run("まとめた助言は採用できない", func(t *testing.T) {
+		t.Parallel()
+		f := newSuggestionFixture()
+		id := f.addGroup()
+		_, _, err := f.service().Accept(t.Context(), f.editor, id, domain.AcceptInput{})
+		var conflict *domain.ConflictError
+		if !errors.As(err, &conflict) || conflict.Code != domain.ConflictNotAcceptable {
+			t.Errorf("err = %v, want not_acceptable", err)
 		}
 	})
 }

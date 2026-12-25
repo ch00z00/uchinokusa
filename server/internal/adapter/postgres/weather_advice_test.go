@@ -3,11 +3,14 @@ package postgres_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/fakeweather"
 	"github.com/ch00z00/uchinokusa/server/internal/adapter/postgres"
@@ -18,7 +21,7 @@ import (
 	"github.com/ch00z00/uchinokusa/server/internal/job"
 )
 
-// 天気の助言を、本番と同じプロバイダと規則で、実際の DB とジョブに通して確かめる（weather-advice タスク 4.1・4.5）。
+// 天気の助言を、本番と同じプロバイダと規則で、実際の DB とジョブに通して確かめる（weather-advice タスク 4.1・4.5・8.2）。
 
 // heatProvider は、最高気温を決められる提供元である。位置の引き当ては fakeweather に任せる。
 type heatProvider struct {
@@ -66,13 +69,15 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 	svc := app.NewHouseholdService(households, authz, places)
 	fetch := job.NewWeatherFetch(places, weatherRepo, updater, discardLogger)
 	daily := job.NewDailyAdvice(registry, postgres.NewPlantRepository(pool), suggestions)
-	alice := createUser(t, pool, "uid-alice")
+	todayList := app.NewTodayService(postgres.NewTodayRepository(pool), authz, time.Now)
+	alice, bob := createUser(t, pool, "uid-alice"), createUser(t, pool, "uid-bob")
 
-	// 地域がそろわない世帯に、屋外と室内の植物を置き、あとから市区町村を入れる
+	// 地域がそろわない世帯に、屋外の植物2つと室内の植物を置き、あとから市区町村を入れる
 	h, err := svc.Create(ctx, alice, "自宅", ptrTo("東京都"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	addMember(t, pool, h.ID, bob, domain.RoleViewer) // 閲覧者も、まとめた助言を自分の画面から見送れる（要件11-4）
 	newPlant := func(name string, indoor bool) uuid.UUID {
 		t.Helper()
 		var loc, plant uuid.UUID
@@ -86,24 +91,39 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 		}
 		return plant
 	}
-	plant := newPlant("ローズマリー", false)
+	newPlant("ローズマリー", false)
+	newPlant("レモン", false)
 	newPlant("モンステラ", true) // 室内の植物には、暑さの助言を作らない
 	today := domain.TodayIn(time.Now(), "Asia/Tokyo")
-	active := func() []domain.Suggestion {
+	heatKey := advisor.GroupDedupeKey("weather:heat_outdoor", today)
+	// heatRow は、今日の暑さのまとめた助言の行（ID と状態）である。なければ uuid.Nil
+	heatRow := func() (uuid.UUID, string) {
 		t.Helper()
-		got, err := suggestionRepo.ListActive(ctx, h.ID, today)
+		var id uuid.UUID
+		var st string
+		err := pool.QueryRow(ctx, `SELECT id, status FROM suggestions WHERE household_id = $1 AND dedupe_key = $2`, h.ID, heatKey).Scan(&id, &st)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatal(err)
+		}
+		return id, st
+	}
+	// heatFor は、メンバーの今日やること一覧の、暑さのまとめた助言の植物名である。助言がなければ nil
+	heatFor := func(user uuid.UUID) []string {
+		t.Helper()
+		list, err := todayList.List(ctx, user, h.ID, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return got
-	}
-	status := func(id uuid.UUID) string {
-		t.Helper()
-		var st string
-		if err := pool.QueryRow(ctx, `SELECT status FROM suggestions WHERE id = $1`, id).Scan(&st); err != nil {
-			t.Fatal(err)
+		for _, a := range list.HouseholdAdvice {
+			if a.Suggestion.GroupKey == "weather:heat_outdoor" {
+				names := []string{}
+				for _, p := range a.Plants {
+					names = append(names, p.Name)
+				}
+				return names
+			}
 		}
-		return st
+		return nil
 	}
 	runJob := func(j interface {
 		Run(context.Context) (job.Result, error)
@@ -119,32 +139,37 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 		runJob(fetch)
 	}
 
-	// 1. 市区町村を入れると、地点が決まり、予報を取って、その場で屋外の植物に暑さの助言を作る（要件7-8）
+	// 1. 市区町村を入れると、地点が決まり、予報を取って、その場で屋外の植物2つに、暑さの助言を世帯に1件にまとめて作る（要件7-8・11-1）
 	if _, err := svc.Update(ctx, alice, h.ID, nil, ptrTo("東京都"), ptrTo("世田谷区")); err != nil {
 		t.Fatal(err)
 	}
-	got := active()
-	if len(got) != 1 {
-		t.Fatalf("after the point was resolved: suggestions = %+v, want one heat advice for the outdoor plant", got)
+	heat, st := heatRow()
+	if heat == uuid.Nil || st != "pending" {
+		t.Fatalf("after the point was resolved: heat advice = %s (%s), want one pending advice", heat, st)
 	}
-	s := got[0]
-	if s.ProviderID != advisor.WeatherAdvisorID || s.PlantID != plant || s.MessageKey != "weather.heat_outdoor" ||
-		s.ValidFrom != today || s.ValidUntil != today {
-		t.Fatalf("after the point was resolved: suggestion = %+v", s)
-	}
-	var reason map[string]float64
-	if err := json.Unmarshal(s.ReasonParams, &reason); err != nil || reason["tempMax"] != 36 || reason["threshold"] != 35 {
-		t.Fatalf("after the point was resolved: reason params = %s (%v)", s.ReasonParams, err)
-	}
-	heat := s.ID
-	// 今日やること一覧には、今日の天気と、タスクに結びつかない助言として出る（タスク 5.1）
-	list, err := app.NewTodayService(postgres.NewTodayRepository(pool), authz, time.Now).List(ctx, alice, h.ID, nil)
+	list, err := todayList.List(ctx, alice, h.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if list.Weather == nil || list.Weather.Label != "東京都 世田谷区" || *list.Weather.Day.TempMaxC != 36 || list.Weather.Stale ||
-		len(list.PlantAdvice) != 1 || list.PlantAdvice[0].Suggestion.ID != heat || list.PlantAdvice[0].PlantName != "ローズマリー" {
-		t.Fatalf("today list: weather = %+v, plantAdvice = %+v", list.Weather, list.PlantAdvice)
+		len(list.PlantAdvice) != 0 || len(list.HouseholdAdvice) != 1 {
+		t.Fatalf("today list: weather = %+v, plantAdvice = %+v, householdAdvice = %+v", list.Weather, list.PlantAdvice, list.HouseholdAdvice)
+	}
+	s := list.HouseholdAdvice[0].Suggestion
+	if s.ID != heat || s.ProviderID != advisor.WeatherAdvisorID || s.PlantID != uuid.Nil || s.MessageKey != "weather.heat_outdoor" ||
+		s.ValidFrom != today || s.ValidUntil != today {
+		t.Fatalf("today list: heat advice = %+v", s)
+	}
+	var reason map[string]float64
+	if err := json.Unmarshal(s.ReasonParams, &reason); err != nil || reason["tempMax"] != 36 || reason["threshold"] != 35 {
+		t.Fatalf("heat advice reason params = %s (%v)", s.ReasonParams, err)
+	}
+	if got := heatFor(alice); !slices.Equal(got, []string{"レモン", "ローズマリー"}) {
+		t.Fatalf("heat advice plants = %v", got)
+	}
+	// まとめた助言は、提案の一覧（植物の画面）には出さない
+	if got, err := suggestionRepo.ListActive(ctx, h.ID, today); err != nil || len(got) != 0 {
+		t.Fatalf("active suggestions = %+v (%v), want none", got, err)
 	}
 
 	// 2. 天気の取得のジョブで予報が変わり、出さなくなったら、今日の助言を撤回する。変更はほかのメンバーに知らせる
@@ -153,30 +178,30 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 		setMaxAndFetch(20)
 		return []change{
 			{h.ID, domain.ChangeWeather, h.ID, domain.ChangeUpdated, uuid.Nil},
-			{h.ID, domain.ChangeSuggestion, heat, domain.ChangeUpdated, plant},
+			{h.ID, domain.ChangeSuggestion, heat, domain.ChangeUpdated, uuid.Nil},
 		}
 	})
-	if st := status(heat); st != "expired" || len(active()) != 0 {
-		t.Fatalf("after the forecast cooled down: status = %s, active = %+v", st, active())
+	if _, st := heatRow(); st != "expired" || heatFor(alice) != nil {
+		t.Fatalf("after the forecast cooled down: status = %s, plants = %v", st, heatFor(alice))
 	}
 
-	// 3. また暑くなれば、同じ助言を未回答に戻す
+	// 3. また暑くなれば、同じ1件を未回答に戻す
 	setMaxAndFetch(36)
-	if st := status(heat); st != "pending" {
-		t.Fatalf("after the forecast heated up again: status = %s", st)
+	if id, st := heatRow(); id != heat || st != "pending" {
+		t.Fatalf("after the forecast heated up again: %s (%s)", id, st)
 	}
 
 	// 4. 日次のジョブで、同じ予報なら増えも消えもしない。日が変わって期限が切れた助言は、日次のジョブが作り直す
 	// （ここでは、期限切れを直接 expired にしてまねる）
 	runJob(daily)
-	if got := active(); len(got) != 1 || got[0].ID != heat {
-		t.Fatalf("after the daily job: suggestions = %+v", got)
+	if id, st := heatRow(); id != heat || st != "pending" || len(heatFor(alice)) != 2 {
+		t.Fatalf("after the daily job: %s (%s), plants = %v", id, st, heatFor(alice))
 	}
 	if _, err := pool.Exec(ctx, `UPDATE suggestions SET status = 'expired' WHERE id = $1`, heat); err != nil {
 		t.Fatal(err)
 	}
 	runJob(daily)
-	if st := status(heat); st != "pending" {
+	if _, st := heatRow(); st != "pending" {
 		t.Fatalf("after the daily job on an expired advice: status = %s", st)
 	}
 
@@ -184,25 +209,42 @@ func TestWeatherAdvice_WithDatabase(t *testing.T) {
 	if _, err := svc.Update(ctx, alice, h.ID, nil, ptrTo("東京都"), ptrTo("")); err != nil {
 		t.Fatal(err)
 	}
-	if st := status(heat); st != "expired" {
+	if _, st := heatRow(); st != "expired" {
 		t.Fatalf("after the city was cleared: status = %s", st)
 	}
 	if _, err := svc.Update(ctx, alice, h.ID, nil, ptrTo("東京都"), ptrTo("世田谷区")); err != nil {
 		t.Fatal(err)
 	}
-	if st := status(heat); st != "pending" {
+	if _, st := heatRow(); st != "pending" {
 		t.Fatalf("after the city was set again: status = %s", st)
 	}
 
-	// 6. 見送ったら、予報が変わって戻っても、日次のジョブでも、その日のうちに同じ助言を示さない（要件7-6）
+	// 6. アリスが見送ると、アリスの画面からだけ消え、ボブには出続ける（要件11-2）。予報が変わって戻っても、
+	// 日次のジョブでも、その日のうちはアリスに示さない（要件7-6）
 	if _, err := suggestions.Dismiss(ctx, alice, heat); err != nil {
 		t.Fatal(err)
 	}
 	setMaxAndFetch(20)
 	setMaxAndFetch(37)
 	runJob(daily)
-	if st := status(heat); st != "dismissed" || len(active()) != 0 {
-		t.Fatalf("after the dismissal: status = %s, active = %+v", st, active())
+	if _, st := heatRow(); st != "pending" || heatFor(alice) != nil || len(heatFor(bob)) != 2 {
+		t.Fatalf("after alice dismissed: status = %s, alice = %v, bob = %v", st, heatFor(alice), heatFor(bob))
+	}
+	// 同じ日に屋外の植物が増えたら、アリスにも、増えた植物だけを示す（要件11-3）
+	newPlant("ゆず", false)
+	runJob(daily)
+	if got := heatFor(alice); !slices.Equal(got, []string{"ゆず"}) {
+		t.Fatalf("after a plant was added: alice = %v, want only the new plant", got)
+	}
+	if got := heatFor(bob); len(got) != 3 {
+		t.Fatalf("after a plant was added: bob = %v", got)
+	}
+	// 閲覧者のボブも見送れ、アリスの表示は変わらない
+	if _, err := suggestions.Dismiss(ctx, bob, heat); err != nil {
+		t.Fatal(err)
+	}
+	if heatFor(bob) != nil || !slices.Equal(heatFor(alice), []string{"ゆず"}) {
+		t.Fatalf("after bob dismissed: bob = %v, alice = %v", heatFor(bob), heatFor(alice))
 	}
 
 	// 7. 天気の助言のために、プッシュ通知を送らない（要件7-9）
@@ -256,8 +298,8 @@ func TestWeatherAdvice_FakeHotCity(t *testing.T) {
 
 	// ふつうの市区町村は穏やかな晴れで、天気は出るが、助言は出ない
 	suggestions.EvaluateHousehold(ctx, h.ID, advisor.TriggerDaily)
-	if got := list(); got.Weather == nil || len(got.PlantAdvice) != 0 {
-		t.Fatalf("mild city: weather = %+v, plantAdvice = %+v", got.Weather, got.PlantAdvice)
+	if got := list(); got.Weather == nil || len(got.HouseholdAdvice) != 0 {
+		t.Fatalf("mild city: weather = %+v, householdAdvice = %+v", got.Weather, got.HouseholdAdvice)
 	}
 	// あつい市にすると、暑い日の予報になり、屋外の植物に暑さの助言が出る
 	if _, err := svc.Update(ctx, alice, h.ID, nil, ptrTo("沖縄県"), ptrTo(fakeweather.HotCity)); err != nil {
@@ -265,14 +307,15 @@ func TestWeatherAdvice_FakeHotCity(t *testing.T) {
 	}
 	got := list()
 	if got.Weather == nil || got.Weather.Label != "沖縄県 "+fakeweather.HotCity || *got.Weather.Day.TempMaxC != fakeweather.HotMaxC ||
-		len(got.PlantAdvice) != 1 || got.PlantAdvice[0].Suggestion.MessageKey != "weather.heat_outdoor" {
-		t.Fatalf("hot city: weather = %+v, plantAdvice = %+v", got.Weather, got.PlantAdvice)
+		len(got.HouseholdAdvice) != 1 || got.HouseholdAdvice[0].Suggestion.MessageKey != "weather.heat_outdoor" ||
+		len(got.HouseholdAdvice[0].Plants) != 1 || got.HouseholdAdvice[0].Plants[0].Name != "ローズマリー" {
+		t.Fatalf("hot city: weather = %+v, householdAdvice = %+v", got.Weather, got.HouseholdAdvice)
 	}
 	// ふつうの市区町村に戻すと、助言は撤回される
 	if _, err := svc.Update(ctx, alice, h.ID, nil, ptrTo("東京都"), ptrTo("世田谷区")); err != nil {
 		t.Fatal(err)
 	}
-	if got := list(); got.Weather == nil || len(got.PlantAdvice) != 0 {
-		t.Fatalf("back to the mild city: weather = %+v, plantAdvice = %+v", got.Weather, got.PlantAdvice)
+	if got := list(); got.Weather == nil || len(got.HouseholdAdvice) != 0 {
+		t.Fatalf("back to the mild city: weather = %+v, householdAdvice = %+v", got.Weather, got.HouseholdAdvice)
 	}
 }

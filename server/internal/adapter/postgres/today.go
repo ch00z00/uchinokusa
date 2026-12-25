@@ -112,3 +112,25 @@ func (r *TodayRepository) PlantAdvice(ctx context.Context, householdID uuid.UUID
 	}
 	return out, nil
 }
+
+// HouseholdAdvice は、today に有効な未回答のまとめた助言を、対象の植物つきで返す（weather-advice 要件11-1・11-2）。
+// 行は助言と植物の組なので、助言ごとにまとめる（SQL が助言の順に並べている）。
+func (r *TodayRepository) HouseholdAdvice(ctx context.Context, householdID, userID uuid.UUID, today civil.Date) ([]domain.HouseholdAdvice, error) {
+	rows, err := r.q.ListHouseholdAdvice(ctx, sqlcgen.ListHouseholdAdviceParams{HouseholdID: householdID, Today: pgDate(today), UserID: userID})
+	if err != nil {
+		return nil, fmt.Errorf("list household advice: %w", err)
+	}
+	var out []domain.HouseholdAdvice
+	for _, row := range rows {
+		if n := len(out); n == 0 || out[n-1].Suggestion.ID != row.Suggestion.ID {
+			sg, err := toDomainSuggestion(row.Suggestion)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, domain.HouseholdAdvice{Suggestion: sg})
+		}
+		last := &out[len(out)-1]
+		last.Plants = append(last.Plants, domain.AdvicePlant{ID: row.PlantIDTarget, Name: row.PlantName})
+	}
+	return out, nil
+}

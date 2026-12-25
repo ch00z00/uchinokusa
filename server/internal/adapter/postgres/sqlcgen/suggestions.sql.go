@@ -12,6 +12,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addGroupTargets = `-- name: AddGroupTargets :many
+INSERT INTO suggestion_targets (suggestion_id, plant_id, household_id)
+SELECT $1, unnest($2::uuid[]), $3
+ON CONFLICT DO NOTHING
+RETURNING plant_id
+`
+
+type AddGroupTargetsParams struct {
+	SuggestionID uuid.UUID
+	PlantIds     []uuid.UUID
+	HouseholdID  uuid.UUID
+}
+
+// まとめた助言の対象に、あてはまった植物を加える（すでにあれば何もしない）
+func (q *Queries) AddGroupTargets(ctx context.Context, arg AddGroupTargetsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, addGroupTargets, arg.SuggestionID, arg.PlantIds, arg.HouseholdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var plant_id uuid.UUID
+		if err := rows.Scan(&plant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, plant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createSuggestion = `-- name: CreateSuggestion :one
 INSERT INTO suggestions (
   household_id, plant_id, task_id, provider_id, kind, action, task_kind,
@@ -30,7 +64,7 @@ ON CONFLICT (household_id, dedupe_key) DO UPDATE SET
   valid_from = EXCLUDED.valid_from, valid_until = EXCLUDED.valid_until,
   status = 'pending', responded_by = NULL, responded_at = NULL, created_at = now()
 WHERE suggestions.status = 'expired'
-RETURNING id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals
+RETURNING id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals, group_key
 `
 
 type CreateSuggestionParams struct {
@@ -105,6 +139,7 @@ func (q *Queries) CreateSuggestion(ctx context.Context, arg CreateSuggestionPara
 		&i.TaskIntervalValue,
 		&i.TaskIntervalUnit,
 		&i.TaskSeasonalIntervals,
+		&i.GroupKey,
 	)
 	return i, err
 }
@@ -179,9 +214,126 @@ func (q *Queries) GetSuggestionHouseholdID(ctx context.Context, id uuid.UUID) (u
 	return household_id, err
 }
 
+const getSuggestionScope = `-- name: GetSuggestionScope :one
+SELECT household_id, group_key FROM suggestions WHERE id = $1
+`
+
+type GetSuggestionScopeRow struct {
+	HouseholdID uuid.UUID
+	GroupKey    *string
+}
+
+// 見送りの権限と扱い（世帯で1つの状態か、メンバーごとの非表示か）を決めるため、提案の世帯とまとめの鍵を探す
+func (q *Queries) GetSuggestionScope(ctx context.Context, id uuid.UUID) (GetSuggestionScopeRow, error) {
+	row := q.db.QueryRow(ctx, getSuggestionScope, id)
+	var i GetSuggestionScopeRow
+	err := row.Scan(&i.HouseholdID, &i.GroupKey)
+	return i, err
+}
+
+const hideGroupTargets = `-- name: HideGroupTargets :exec
+INSERT INTO advice_hides (user_id, household_id, plant_id, group_key, hidden_until)
+SELECT $1, t.household_id, t.plant_id, $2, $3
+FROM suggestion_targets t WHERE t.suggestion_id = $4
+ON CONFLICT (user_id, plant_id, group_key) DO UPDATE SET hidden_until = GREATEST(advice_hides.hidden_until, EXCLUDED.hidden_until)
+`
+
+type HideGroupTargetsParams struct {
+	UserID       uuid.UUID
+	GroupKey     string
+	HiddenUntil  pgtype.Date
+	SuggestionID uuid.UUID
+}
+
+// まとめた助言の、いまの対象の植物を、メンバーに hidden_until まで示さない。すでにあれば遅いほうの日にする（weather-advice 要件11-2）
+func (q *Queries) HideGroupTargets(ctx context.Context, arg HideGroupTargetsParams) error {
+	_, err := q.db.Exec(ctx, hideGroupTargets,
+		arg.UserID,
+		arg.GroupKey,
+		arg.HiddenUntil,
+		arg.SuggestionID,
+	)
+	return err
+}
+
+const insertGroupSuggestion = `-- name: InsertGroupSuggestion :one
+INSERT INTO suggestions (
+  household_id, provider_id, kind, action, task_seasonal_intervals,
+  message_key, message_params, reason_key, reason_params, valid_from, valid_until, dedupe_key, group_key
+) VALUES (
+  $1, $2, $3, $4, '{}',
+  $5, $6, $7, $8,
+  $9, $10, $11, $12
+)
+ON CONFLICT (household_id, dedupe_key) DO NOTHING
+RETURNING id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals, group_key
+`
+
+type InsertGroupSuggestionParams struct {
+	HouseholdID   uuid.UUID
+	ProviderID    string
+	Kind          string
+	Action        string
+	MessageKey    string
+	MessageParams []byte
+	ReasonKey     string
+	ReasonParams  []byte
+	ValidFrom     pgtype.Date
+	ValidUntil    pgtype.Date
+	DedupeKey     string
+	GroupKey      *string
+}
+
+// まとめた助言を作る（weather-advice 要件11-1）。同じキー（まとめの鍵:日付）の行があれば作らずに行を返さない
+func (q *Queries) InsertGroupSuggestion(ctx context.Context, arg InsertGroupSuggestionParams) (Suggestion, error) {
+	row := q.db.QueryRow(ctx, insertGroupSuggestion,
+		arg.HouseholdID,
+		arg.ProviderID,
+		arg.Kind,
+		arg.Action,
+		arg.MessageKey,
+		arg.MessageParams,
+		arg.ReasonKey,
+		arg.ReasonParams,
+		arg.ValidFrom,
+		arg.ValidUntil,
+		arg.DedupeKey,
+		arg.GroupKey,
+	)
+	var i Suggestion
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.PlantID,
+		&i.TaskID,
+		&i.ProviderID,
+		&i.Kind,
+		&i.Action,
+		&i.TaskKind,
+		&i.ProposedDate,
+		&i.ConditionText,
+		&i.MessageKey,
+		&i.MessageParams,
+		&i.ReasonKey,
+		&i.ReasonParams,
+		&i.ValidFrom,
+		&i.ValidUntil,
+		&i.Status,
+		&i.RespondedBy,
+		&i.RespondedAt,
+		&i.DedupeKey,
+		&i.CreatedAt,
+		&i.TaskIntervalValue,
+		&i.TaskIntervalUnit,
+		&i.TaskSeasonalIntervals,
+		&i.GroupKey,
+	)
+	return i, err
+}
+
 const listActiveSuggestions = `-- name: ListActiveSuggestions :many
-SELECT id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals FROM suggestions
-WHERE household_id = $1 AND status = 'pending'
+SELECT id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals, group_key FROM suggestions
+WHERE household_id = $1 AND status = 'pending' AND group_key IS NULL
   AND valid_from <= $2::date AND (valid_until IS NULL OR valid_until >= $2::date)
 ORDER BY created_at, id
 `
@@ -191,7 +343,8 @@ type ListActiveSuggestionsParams struct {
 	OnDate      pgtype.Date
 }
 
-// その日に有効な（未回答で、有効期間の中の）提案を、作った順に返す
+// その日に有効な（未回答で、有効期間の中の）提案を、作った順に返す。
+// まとめた助言は、メンバーごとの非表示を除いて今日やること一覧で返すので、ここには含めない（weather-advice 要件11）
 func (q *Queries) ListActiveSuggestions(ctx context.Context, arg ListActiveSuggestionsParams) ([]Suggestion, error) {
 	rows, err := q.db.Query(ctx, listActiveSuggestions, arg.HouseholdID, arg.OnDate)
 	if err != nil {
@@ -226,6 +379,7 @@ func (q *Queries) ListActiveSuggestions(ctx context.Context, arg ListActiveSugge
 			&i.TaskIntervalValue,
 			&i.TaskIntervalUnit,
 			&i.TaskSeasonalIntervals,
+			&i.GroupKey,
 		); err != nil {
 			return nil, err
 		}
@@ -237,8 +391,51 @@ func (q *Queries) ListActiveSuggestions(ctx context.Context, arg ListActiveSugge
 	return items, nil
 }
 
+const lockGroupSuggestion = `-- name: LockGroupSuggestion :one
+SELECT id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals, group_key FROM suggestions WHERE household_id = $1 AND dedupe_key = $2 AND group_key IS NOT NULL FOR UPDATE
+`
+
+type LockGroupSuggestionParams struct {
+	HouseholdID uuid.UUID
+	DedupeKey   string
+}
+
+// まとめた助言を作り直す前に、その日の1件の行をロックする
+func (q *Queries) LockGroupSuggestion(ctx context.Context, arg LockGroupSuggestionParams) (Suggestion, error) {
+	row := q.db.QueryRow(ctx, lockGroupSuggestion, arg.HouseholdID, arg.DedupeKey)
+	var i Suggestion
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.PlantID,
+		&i.TaskID,
+		&i.ProviderID,
+		&i.Kind,
+		&i.Action,
+		&i.TaskKind,
+		&i.ProposedDate,
+		&i.ConditionText,
+		&i.MessageKey,
+		&i.MessageParams,
+		&i.ReasonKey,
+		&i.ReasonParams,
+		&i.ValidFrom,
+		&i.ValidUntil,
+		&i.Status,
+		&i.RespondedBy,
+		&i.RespondedAt,
+		&i.DedupeKey,
+		&i.CreatedAt,
+		&i.TaskIntervalValue,
+		&i.TaskIntervalUnit,
+		&i.TaskSeasonalIntervals,
+		&i.GroupKey,
+	)
+	return i, err
+}
+
 const lockSuggestion = `-- name: LockSuggestion :one
-SELECT id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals FROM suggestions WHERE id = $1 AND household_id = $2 FOR UPDATE
+SELECT id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals, group_key FROM suggestions WHERE id = $1 AND household_id = $2 FOR UPDATE
 `
 
 type LockSuggestionParams struct {
@@ -275,14 +472,105 @@ func (q *Queries) LockSuggestion(ctx context.Context, arg LockSuggestionParams) 
 		&i.TaskIntervalValue,
 		&i.TaskIntervalUnit,
 		&i.TaskSeasonalIntervals,
+		&i.GroupKey,
 	)
 	return i, err
+}
+
+const refreshGroupSuggestion = `-- name: RefreshGroupSuggestion :one
+UPDATE suggestions SET
+  kind = $1, message_key = $2, message_params = $3,
+  reason_key = $4, reason_params = $5, status = 'pending'
+WHERE id = $6 AND (status <> 'pending' OR kind <> $1 OR message_key <> $2
+  OR message_params <> $3 OR reason_key <> $4 OR reason_params <> $5)
+RETURNING id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals, group_key
+`
+
+type RefreshGroupSuggestionParams struct {
+	Kind          string
+	MessageKey    string
+	MessageParams []byte
+	ReasonKey     string
+	ReasonParams  []byte
+	ID            uuid.UUID
+}
+
+// まとめた助言の内容を新しくし、撤回していたら未回答に戻す。変わったときだけ行を返す（変更通知を出すかを決めるため）
+func (q *Queries) RefreshGroupSuggestion(ctx context.Context, arg RefreshGroupSuggestionParams) (Suggestion, error) {
+	row := q.db.QueryRow(ctx, refreshGroupSuggestion,
+		arg.Kind,
+		arg.MessageKey,
+		arg.MessageParams,
+		arg.ReasonKey,
+		arg.ReasonParams,
+		arg.ID,
+	)
+	var i Suggestion
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.PlantID,
+		&i.TaskID,
+		&i.ProviderID,
+		&i.Kind,
+		&i.Action,
+		&i.TaskKind,
+		&i.ProposedDate,
+		&i.ConditionText,
+		&i.MessageKey,
+		&i.MessageParams,
+		&i.ReasonKey,
+		&i.ReasonParams,
+		&i.ValidFrom,
+		&i.ValidUntil,
+		&i.Status,
+		&i.RespondedBy,
+		&i.RespondedAt,
+		&i.DedupeKey,
+		&i.CreatedAt,
+		&i.TaskIntervalValue,
+		&i.TaskIntervalUnit,
+		&i.TaskSeasonalIntervals,
+		&i.GroupKey,
+	)
+	return i, err
+}
+
+const removeGroupTargets = `-- name: RemoveGroupTargets :many
+DELETE FROM suggestion_targets WHERE suggestion_id = $1 AND plant_id <> ALL($2::uuid[])
+RETURNING plant_id
+`
+
+type RemoveGroupTargetsParams struct {
+	SuggestionID uuid.UUID
+	PlantIds     []uuid.UUID
+}
+
+// まとめた助言の対象から、今回あてはまらなかった植物を外す
+func (q *Queries) RemoveGroupTargets(ctx context.Context, arg RemoveGroupTargetsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, removeGroupTargets, arg.SuggestionID, arg.PlantIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var plant_id uuid.UUID
+		if err := rows.Scan(&plant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, plant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const respondSuggestion = `-- name: RespondSuggestion :one
 UPDATE suggestions SET status = $2, responded_by = $3, responded_at = now()
 WHERE id = $1
-RETURNING id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals
+RETURNING id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals, group_key
 `
 
 type RespondSuggestionParams struct {
@@ -320,8 +608,52 @@ func (q *Queries) RespondSuggestion(ctx context.Context, arg RespondSuggestionPa
 		&i.TaskIntervalValue,
 		&i.TaskIntervalUnit,
 		&i.TaskSeasonalIntervals,
+		&i.GroupKey,
 	)
 	return i, err
+}
+
+const retractGroupSuggestions = `-- name: RetractGroupSuggestions :many
+WITH retracted AS (
+  UPDATE suggestions SET status = 'expired'
+  WHERE household_id = $1 AND provider_id = $2 AND group_key IS NOT NULL
+    AND status = 'pending' AND valid_from = $3 AND dedupe_key <> ALL($4::text[])
+  RETURNING id, created_at
+)
+SELECT id FROM retracted ORDER BY created_at, id
+`
+
+type RetractGroupSuggestionsParams struct {
+	HouseholdID uuid.UUID
+	ProviderID  string
+	ValidFrom   pgtype.Date
+	KeepKeys    []string
+}
+
+// プロバイダの、valid_from に始まる未回答のまとめた助言のうち、今回作らなかったもの（キーが keep_keys にないもの）を撤回する
+func (q *Queries) RetractGroupSuggestions(ctx context.Context, arg RetractGroupSuggestionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, retractGroupSuggestions,
+		arg.HouseholdID,
+		arg.ProviderID,
+		arg.ValidFrom,
+		arg.KeepKeys,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const retractPlantSuggestions = `-- name: RetractPlantSuggestions :many

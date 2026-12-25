@@ -54,19 +54,21 @@ func TestWeather_IDAndTriggers(t *testing.T) {
 
 func TestWeather_HeatAndWind(t *testing.T) {
 	t.Parallel()
+	// 屋外の助言は、規則ごとに世帯に1件にまとめる（weather-advice 要件11-1）。植物名は文言に入れず、
+	// アプリが対象の植物の一覧で示す。重複防止のキーは、保存のときに「まとめの鍵:日付」で作る
 	heat := advisor.Proposal{
 		Kind: domain.SuggestionDo, Action: domain.SuggestionInfo,
-		MessageKey: "weather.heat_outdoor", MessageParams: map[string]any{"plantName": "オリーブ"},
-		ReasonKey: "weather.heat_outdoor.reason", ReasonParams: map[string]any{"tempMax": 35.5, "threshold": 35.0},
+		MessageKey: "weather.heat_outdoor",
+		ReasonKey:  "weather.heat_outdoor.reason", ReasonParams: map[string]any{"tempMax": 35.5, "threshold": 35.0},
 		ValidFrom: weatherToday, ValidUntil: weatherToday,
-		DedupeKey: "weather:heat_outdoor:" + weatherPlantID.String() + ":-:2026-08-10",
+		GroupKey: "weather:heat_outdoor",
 	}
 	wind := advisor.Proposal{
 		Kind: domain.SuggestionDo, Action: domain.SuggestionInfo,
-		MessageKey: "weather.wind_outdoor", MessageParams: map[string]any{"plantName": "オリーブ"},
-		ReasonKey: "weather.wind_outdoor.reason", ReasonParams: map[string]any{"windMax": 15.0, "threshold": 15.0},
+		MessageKey: "weather.wind_outdoor",
+		ReasonKey:  "weather.wind_outdoor.reason", ReasonParams: map[string]any{"windMax": 15.0, "threshold": 15.0},
 		ValidFrom: weatherToday, ValidUntil: weatherToday,
-		DedupeKey: "weather:wind_outdoor:" + weatherPlantID.String() + ":-:2026-08-10",
+		GroupKey: "weather:wind_outdoor",
 	}
 
 	tests := []struct {
@@ -173,7 +175,7 @@ func TestWeather_HeatAndWind(t *testing.T) {
 			}
 			for _, p := range got {
 				if err := p.Validate(); err != nil {
-					t.Errorf("proposal %s is invalid: %v", p.DedupeKey, err)
+					t.Errorf("proposal %s is invalid: %v", p.GroupKey, err)
 				}
 			}
 		})

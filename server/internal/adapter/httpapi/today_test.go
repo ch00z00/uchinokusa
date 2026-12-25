@@ -54,6 +54,15 @@ func (f *fakeTodayService) List(_ context.Context, _, householdID uuid.UUID, dat
 			MessageKey: "weather.heat_outdoor", MessageParams: json.RawMessage(`{"plantName":"ローズマリー"}`), ReasonKey: "weather.heat_outdoor.reason",
 			ReasonParams: json.RawMessage(`{"tempMax":36,"threshold":35}`), ValidFrom: day, ValidUntil: day, Status: domain.SuggestionPending,
 		}}}
+		list.HouseholdAdvice = []domain.HouseholdAdvice{{
+			Suggestion: domain.Suggestion{
+				ID: uuid.MustParse("01920000-0000-7000-8000-0000000000b3"), ProviderID: "weather.v1", Kind: domain.SuggestionDo, Action: domain.SuggestionInfo,
+				MessageKey: "weather.wind_outdoor", MessageParams: json.RawMessage(`{}`), ReasonKey: "weather.wind_outdoor.reason",
+				ReasonParams: json.RawMessage(`{"threshold":15,"windMax":16}`), ValidFrom: day, ValidUntil: day, Status: domain.SuggestionPending,
+				GroupKey: "weather:wind_outdoor",
+			},
+			Plants: []domain.AdvicePlant{{ID: plant, Name: "ローズマリー"}, {ID: uuid.MustParse("01920000-0000-7000-8000-0000000000d3"), Name: "レモン"}},
+		}}
 	}
 	return list, nil
 }
@@ -107,8 +116,8 @@ func TestGetToday(t *testing.T) {
 		}
 		got := decode[map[string]json.RawMessage](t, rec)
 		// null ではなく [] で返す（アプリが null を扱わずに済むよう、API 定義で必須の配列にしている）
-		if string(got["plantAdvice"]) != "[]" {
-			t.Errorf("plantAdvice = %s, want []", got["plantAdvice"])
+		if string(got["plantAdvice"]) != "[]" || string(got["householdAdvice"]) != "[]" {
+			t.Errorf("plantAdvice = %s, householdAdvice = %s, want []", got["plantAdvice"], got["householdAdvice"])
 		}
 		if _, ok := got["weather"]; ok {
 			t.Errorf("weather = %s, want absent", got["weather"])
@@ -133,6 +142,15 @@ func TestGetToday(t *testing.T) {
 			`"validFrom":"2026-11-04","validUntil":"2026-11-04"}}]`
 		if string(got["plantAdvice"]) != wantAdvice {
 			t.Errorf("plantAdvice = %s\nwant          %s", got["plantAdvice"], wantAdvice)
+		}
+		// まとめた助言は、植物を持たない提案と、対象の植物の一覧（weather-advice 要件11-1）
+		const wantHousehold = `[{"plants":[{"plantId":"01920000-0000-7000-8000-0000000000d2","plantName":"ローズマリー"},` +
+			`{"plantId":"01920000-0000-7000-8000-0000000000d3","plantName":"レモン"}],` +
+			`"suggestion":{"action":"info","id":"01920000-0000-7000-8000-0000000000b3","kind":"do","messageKey":"weather.wind_outdoor","messageParams":{},` +
+			`"providerId":"weather.v1","reasonKey":"weather.wind_outdoor.reason","reasonParams":{"threshold":15,"windMax":16},"status":"pending",` +
+			`"validFrom":"2026-11-04","validUntil":"2026-11-04"}}]`
+		if string(got["householdAdvice"]) != wantHousehold {
+			t.Errorf("householdAdvice = %s\nwant              %s", got["householdAdvice"], wantHousehold)
 		}
 	})
 

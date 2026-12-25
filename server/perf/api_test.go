@@ -37,7 +37,7 @@ const (
 
 // addWeather は、世帯に地点と予報、天気の助言を加える（weather-advice タスク 5.2）。
 //   - 世帯の地点（と、ほかの地点）の、昨日から forecastDays 日分の予報
-//   - 偶数番の置き場所を屋外にし、屋外の植物ごとに、過去 adviceDays 日の天気の助言（撤回・見送り済み）と、今日の未回答の助言
+//   - 偶数番の置き場所を屋外にし、過去 adviceDays 日の、屋外の植物をまとめた暑さの助言（撤回済み）と、今日の未回答の助言
 //   - 今日以前の水やりのタスクの半分に、今日の「やらない方がよい」助言
 func addWeather(t *testing.T, s *server, household uuid.UUID) {
 	t.Helper()
@@ -54,18 +54,32 @@ func addWeather(t *testing.T, s *server, household uuid.UUID) {
 		otherWeatherPoints, forecastDays)
 	s.exec(t, `UPDATE locations SET is_indoor = false
 		WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM locations WHERE household_id = $1) l WHERE n % 2 = 0)`, household)
-	// 過去の分（d > 0）は、撤回か見送り。今日の分（d = 0）は未回答
+	// 暑さの助言は世帯で1日1件にまとめ、屋外の植物を対象に結びつける（タスク 8.2）。
+	// 過去の分（d > 0）は撤回済み、今日の分（d = 0）は未回答
 	s.exec(t, `
-		INSERT INTO suggestions (household_id, plant_id, provider_id, kind, action, message_key, message_params, reason_key, reason_params,
-		  valid_from, valid_until, status, dedupe_key, created_at)
-		SELECT p.household_id, p.id, 'weather.v1', 'do', 'info', 'weather.heat_outdoor', jsonb_build_object('plantName', p.name),
-		  'weather.heat_outdoor.reason', '{"tempMax": 36, "threshold": 35}', CURRENT_DATE - d, CURRENT_DATE - d,
-		  CASE WHEN d = 0 THEN 'pending' WHEN d % 5 = 0 THEN 'dismissed' ELSE 'expired' END,
-		  'weather:heat_outdoor:' || p.id || ':-:' || (CURRENT_DATE - d), now() - make_interval(days => d)
-		FROM plants p JOIN locations l ON l.id = p.location_id AND NOT l.is_indoor
-		CROSS JOIN generate_series(0, $2::int - 1) d
-		WHERE p.household_id = $1`,
+		INSERT INTO suggestions (household_id, provider_id, kind, action, message_key, reason_key, reason_params,
+		  valid_from, valid_until, status, dedupe_key, group_key, created_at)
+		SELECT $1, 'weather.v1', 'do', 'info', 'weather.heat_outdoor', 'weather.heat_outdoor.reason', '{"tempMax": 36, "threshold": 35}',
+		  CURRENT_DATE - d, CURRENT_DATE - d, CASE WHEN d = 0 THEN 'pending' ELSE 'expired' END,
+		  'weather:heat_outdoor:' || (CURRENT_DATE - d), 'weather:heat_outdoor', now() - make_interval(days => d)
+		FROM generate_series(0, $2::int - 1) d`,
 		household, adviceDays)
+	s.exec(t, `
+		INSERT INTO suggestion_targets (suggestion_id, plant_id, household_id)
+		SELECT sg.id, p.id, p.household_id
+		FROM suggestions sg
+		JOIN plants p ON p.household_id = sg.household_id
+		JOIN locations l ON l.id = p.location_id AND NOT l.is_indoor
+		WHERE sg.household_id = $1 AND sg.group_key IS NOT NULL`,
+		household)
+	// 昨日までで切れた隠し（今日の結果には影響しないが、隠しの検索は毎回走る）も置いておく
+	s.exec(t, `
+		INSERT INTO advice_hides (user_id, household_id, plant_id, group_key, hidden_until)
+		SELECT m.user_id, p.household_id, p.id, 'weather:heat_outdoor', CURRENT_DATE - 1
+		FROM plants p JOIN locations l ON l.id = p.location_id AND NOT l.is_indoor
+		JOIN memberships m ON m.household_id = p.household_id
+		WHERE p.household_id = $1`,
+		household)
 	s.exec(t, `
 		INSERT INTO suggestions (household_id, plant_id, task_id, provider_id, kind, action, condition_text, message_key, reason_key,
 		  valid_from, valid_until, dedupe_key)
@@ -186,9 +200,11 @@ func TestAPI_ResponseTime(t *testing.T) {
 
 	// 速いのが「中身が空だから」でないことを、測る前に確かめる
 	var today struct {
-		Items       []json.RawMessage `json:"items"`
-		Weather     *json.RawMessage  `json:"weather"`
-		PlantAdvice []json.RawMessage `json:"plantAdvice"`
+		Items           []json.RawMessage `json:"items"`
+		Weather         *json.RawMessage  `json:"weather"`
+		HouseholdAdvice []struct {
+			Plants []json.RawMessage `json:"plants"`
+		} `json:"householdAdvice"`
 	}
 	s.getJSON(t, owner, fmt.Sprintf("/v1/households/%s/today", household), &today)
 	var calendar struct {
@@ -201,11 +217,11 @@ func TestAPI_ResponseTime(t *testing.T) {
 	if len(today.Items) < plantCount {
 		t.Fatalf("today items = %d, want the big list", len(today.Items))
 	}
-	// 天気と、屋外の植物（半分）への今日の天気の助言も返している（weather-advice タスク 5.2）
-	t.Logf("今日の天気：%v、タスクに結びつかない助言 %d 件", today.Weather != nil, len(today.PlantAdvice))
-	if today.Weather == nil || len(today.PlantAdvice) != plantCount/2 {
-		t.Fatalf("weather = %v, plantAdvice = %d, want the weather and %d advices", today.Weather != nil, len(today.PlantAdvice), plantCount/2)
+	// 天気と、屋外の植物（半分）をまとめた今日の暑さの助言も返している（weather-advice タスク 5.2・8.2）
+	if today.Weather == nil || len(today.HouseholdAdvice) != 1 || len(today.HouseholdAdvice[0].Plants) != plantCount/2 {
+		t.Fatalf("weather = %v, householdAdvice = %+v, want the weather and 1 advice for %d plants", today.Weather != nil, len(today.HouseholdAdvice), plantCount/2)
 	}
+	t.Logf("今日の天気：%v、世帯の助言 %d 件（対象 %d 株）", today.Weather != nil, len(today.HouseholdAdvice), len(today.HouseholdAdvice[0].Plants))
 
 	for _, tt := range []struct {
 		name string

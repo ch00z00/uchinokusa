@@ -126,24 +126,24 @@ func (q *Queries) GetPlantHouseholdID(ctx context.Context, id uuid.UUID) (uuid.U
 	return household_id, err
 }
 
-const listActivePlantIDs = `-- name: ListActivePlantIDs :many
-SELECT id FROM plants WHERE archived_at IS NULL ORDER BY id
+const listAdviceHouseholdIDs = `-- name: ListAdviceHouseholdIDs :many
+SELECT DISTINCT household_id FROM plants WHERE archived_at IS NULL ORDER BY household_id
 `
 
-// すべての世帯の、アーカイブしていない植物（日次の助言の対象。ID の順）
-func (q *Queries) ListActivePlantIDs(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listActivePlantIDs)
+// アーカイブしていない植物のある世帯（日次の助言の対象。世帯ごとに評価して、まとめた助言を1件にするため。ID の順）
+func (q *Queries) ListAdviceHouseholdIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listAdviceHouseholdIDs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []uuid.UUID{}
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var household_id uuid.UUID
+		if err := rows.Scan(&household_id); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, household_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

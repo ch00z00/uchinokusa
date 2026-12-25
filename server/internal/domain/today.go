@@ -50,6 +50,9 @@ type TodayList struct {
 	Weather *TodayWeather
 	// PlantAdvice は、タスクに結びつかない、今日有効な提案（weather-advice 要件7-4）。なければ空
 	PlantAdvice []PlantAdvice
+	// HouseholdAdvice は、規則ごとに世帯に1件にまとめた助言（weather-advice 要件11-1）。一覧を読むメンバーが非表示にした植物を除き、
+	// 植物が残らない助言は含めない。なければ空
+	HouseholdAdvice []HouseholdAdvice
 }
 
 // ForecastStaleAfter は、予報を古いとみなすまでの時間である。園芸の値ではなく表示の決まりなので、出典は要らない。
@@ -68,6 +71,18 @@ type TodayWeather struct {
 // ForecastStale は、fetchedAt に取得した予報が、now の時点で古いかを返す。ちょうど ForecastStaleAfter はまだ古くない。
 func ForecastStale(fetchedAt, now time.Time) bool {
 	return now.Sub(fetchedAt) > ForecastStaleAfter
+}
+
+// HouseholdAdvice は、まとめた助言と、その対象の植物（1つ以上、名前の順）である。
+type HouseholdAdvice struct {
+	Suggestion Suggestion
+	Plants     []AdvicePlant
+}
+
+// AdvicePlant は、まとめた助言の対象の植物である。
+type AdvicePlant struct {
+	ID   uuid.UUID
+	Name string
 }
 
 // PlantAdvice は、タスクに結びつかない提案と、その対象の植物である。

@@ -303,6 +303,125 @@ func (r *SuggestionRepository) respond(ctx context.Context, householdID, id, act
 	})
 }
 
+// SaveGroup は、まとめた助言を、世帯にその日の1件として保存し、対象の植物を plantIDs に入れ替える（weather-advice 要件11-1・11-3）。
+// その日の1件がなければ作り、あれば行をロックして、内容を新しくする（撤回していたら未回答に戻す）。
+// 作った・内容か対象が変わったときだけ changed を true にし、変更を知らせる（何も変わらない作り直しで、アプリに取り直させないため）。
+func (r *SuggestionRepository) SaveGroup(ctx context.Context, s domain.Suggestion, plantIDs []uuid.UUID) (domain.Suggestion, bool, error) {
+	if plantIDs == nil {
+		plantIDs = []uuid.UUID{} // NULL の配列では <> ALL が NULL になり、何も外さないため
+	}
+	var (
+		saved   domain.Suggestion
+		changed bool
+	)
+	err := withChanges(ctx, r.pool, func(q *sqlcgen.Queries, ch *changes) error {
+		op := domain.ChangeUpdated
+		row, err := q.InsertGroupSuggestion(ctx, sqlcgen.InsertGroupSuggestionParams{
+			HouseholdID: s.HouseholdID, ProviderID: s.ProviderID, Kind: string(s.Kind), Action: string(s.Action),
+			MessageKey: s.MessageKey, MessageParams: s.MessageParams, ReasonKey: s.ReasonKey, ReasonParams: s.ReasonParams,
+			ValidFrom: pgDate(s.ValidFrom), ValidUntil: pgDate(s.ValidUntil), DedupeKey: s.DedupeKey, GroupKey: &s.GroupKey,
+		})
+		switch {
+		case err == nil:
+			changed, op = true, domain.ChangeCreated
+		case errors.Is(err, pgx.ErrNoRows):
+			// その日の1件がある。ロックして、内容が変わったときだけ書き換える
+			if row, err = q.LockGroupSuggestion(ctx, sqlcgen.LockGroupSuggestionParams{HouseholdID: s.HouseholdID, DedupeKey: s.DedupeKey}); err != nil {
+				return fmt.Errorf("lock group suggestion: %w", err)
+			}
+			refreshed, err := q.RefreshGroupSuggestion(ctx, sqlcgen.RefreshGroupSuggestionParams{
+				ID: row.ID, Kind: string(s.Kind), MessageKey: s.MessageKey, MessageParams: s.MessageParams, ReasonKey: s.ReasonKey, ReasonParams: s.ReasonParams,
+			})
+			switch {
+			case err == nil:
+				row, changed = refreshed, true
+			case !errors.Is(err, pgx.ErrNoRows):
+				return fmt.Errorf("refresh group suggestion: %w", err)
+			}
+		default:
+			return fmt.Errorf("insert group suggestion: %w", err)
+		}
+
+		removed, err := q.RemoveGroupTargets(ctx, sqlcgen.RemoveGroupTargetsParams{SuggestionID: row.ID, PlantIds: plantIDs})
+		if err != nil {
+			return fmt.Errorf("remove group targets: %w", err)
+		}
+		added, err := q.AddGroupTargets(ctx, sqlcgen.AddGroupTargetsParams{SuggestionID: row.ID, PlantIds: plantIDs, HouseholdID: s.HouseholdID})
+		if err != nil {
+			return fmt.Errorf("add group targets: %w", err)
+		}
+		changed = changed || len(removed) > 0 || len(added) > 0
+		if saved, err = toDomainSuggestion(row); err != nil {
+			return err
+		}
+		if changed {
+			ch.add(s.HouseholdID, domain.ChangeSuggestion, saved.ID, op, uuid.Nil) // まとめた助言は植物を持たない
+		}
+		return nil
+	})
+	return saved, changed, err
+}
+
+// RetractGroups は、プロバイダの、validFrom に始まる未回答のまとめた助言のうち、キーが keep にないものを撤回する。
+func (r *SuggestionRepository) RetractGroups(ctx context.Context, householdID uuid.UUID, providerID string, validFrom civil.Date, keep []string) error {
+	if keep == nil {
+		keep = []string{} // NULL の配列では <> ALL が NULL になり、何も撤回しないため
+	}
+	return withChanges(ctx, r.pool, func(q *sqlcgen.Queries, ch *changes) error {
+		ids, err := q.RetractGroupSuggestions(ctx, sqlcgen.RetractGroupSuggestionsParams{
+			HouseholdID: householdID, ProviderID: providerID, ValidFrom: pgDate(validFrom), KeepKeys: keep,
+		})
+		if err != nil {
+			return fmt.Errorf("retract group suggestions: %w", err)
+		}
+		for _, id := range ids {
+			ch.add(householdID, domain.ChangeSuggestion, id, domain.ChangeUpdated, uuid.Nil)
+		}
+		return nil
+	})
+}
+
+// Scope は、提案が属する世帯と、まとめの鍵（まとめない提案なら空）を返す。提案がなければ domain.ErrNotFound を返す。
+func (r *SuggestionRepository) Scope(ctx context.Context, id uuid.UUID) (uuid.UUID, string, error) {
+	row, err := r.q.GetSuggestionScope(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, "", domain.ErrNotFound
+	}
+	if err != nil {
+		return uuid.Nil, "", fmt.Errorf("get suggestion scope: %w", err)
+	}
+	return row.HouseholdID, emptyIfNull(row.GroupKey), nil
+}
+
+// Hide は、まとめた助言の行をロックし、いまの対象の植物を、メンバーに until の日まで示さないようにする（weather-advice 要件11-2）。
+// 提案の状態は変えないので、ほかのメンバーには出続ける。見送ったメンバーのほかの端末の表示をそろえるため、変更は知らせる。
+func (r *SuggestionRepository) Hide(ctx context.Context, householdID, id, userID uuid.UUID, until civil.Date) (domain.Suggestion, error) {
+	var out domain.Suggestion
+	err := withChanges(ctx, r.pool, func(q *sqlcgen.Queries, ch *changes) error {
+		row, err := q.LockSuggestion(ctx, sqlcgen.LockSuggestionParams{ID: id, HouseholdID: householdID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock suggestion: %w", err)
+		}
+		if out, err = toDomainSuggestion(row); err != nil {
+			return err
+		}
+		if err := domain.CheckDismiss(out); err != nil {
+			return err
+		}
+		if err := q.HideGroupTargets(ctx, sqlcgen.HideGroupTargetsParams{
+			UserID: userID, GroupKey: out.GroupKey, HiddenUntil: pgDate(until), SuggestionID: id,
+		}); err != nil {
+			return fmt.Errorf("hide group targets: %w", err)
+		}
+		ch.add(householdID, domain.ChangeSuggestion, id, domain.ChangeUpdated, uuid.Nil)
+		return nil
+	})
+	return out, err
+}
+
 func toDomainSuggestions(rows []sqlcgen.Suggestion) ([]domain.Suggestion, error) {
 	out := make([]domain.Suggestion, 0, len(rows))
 	for _, row := range rows {
@@ -339,6 +458,7 @@ func toDomainSuggestion(row sqlcgen.Suggestion) (domain.Suggestion, error) {
 		ValidFrom:     civilDate(row.ValidFrom),
 		ValidUntil:    civilDate(row.ValidUntil),
 		DedupeKey:     row.DedupeKey,
+		GroupKey:      emptyIfNull(row.GroupKey),
 		Status:        domain.SuggestionStatus(row.Status),
 		RespondedBy:   row.RespondedBy,
 		CreatedAt:     row.CreatedAt,

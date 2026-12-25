@@ -15,6 +15,9 @@ const (
 	ConflictAlreadyResponded = "already_responded"
 	// ConflictSuggestionExpired は、提案の有効期間が過ぎていることを表す。
 	ConflictSuggestionExpired = "suggestion_expired"
+	// ConflictNotAcceptable は、まとめた助言（GroupKey のある提案）を採用しようとしたことを表す。
+	// まとめた助言は世帯の全員に出るので、採用で世帯の状態を変えず、メンバーごとの見送りだけにする（weather-advice 要件11-2）。
+	ConflictNotAcceptable = "not_acceptable"
 )
 
 // SuggestionKind は、提案の種類である（要件19-2）。
@@ -64,10 +67,13 @@ type Suggestion struct {
 	ValidFrom     civil.Date
 	ValidUntil    civil.Date // 期限がなければゼロ値
 	DedupeKey     string     // 世帯の中で同じキーの提案は1件だけ。見送ったあとも作り直さない（要件17-6）
-	Status        SuggestionStatus
-	RespondedBy   uuid.NullUUID // 対応したユーザー
-	RespondedAt   time.Time     // 対応していなければゼロ値
-	CreatedAt     time.Time
+	// GroupKey は、まとめた助言の鍵である（例：weather:heat_outdoor。weather-advice 要件11-1）。
+	// まとめた助言は植物を持たず（PlantID は uuid.Nil）、対象の植物は別に持つ。見送りはメンバーごとの非表示にする。まとめない提案では空
+	GroupKey    string
+	Status      SuggestionStatus
+	RespondedBy uuid.NullUUID // 対応したユーザー
+	RespondedAt time.Time     // 対応していなければゼロ値
+	CreatedAt   time.Time
 }
 
 // ActiveOn は、提案が d の日に有効か（未回答で、有効期間の中か）を返す。
@@ -99,6 +105,9 @@ func PlanAcceptance(s Suggestion, in AcceptInput, today civil.Date) (Acceptance,
 	}
 	if s.expiredOn(today) {
 		return Acceptance{}, &ConflictError{Code: ConflictSuggestionExpired}
+	}
+	if s.GroupKey != "" {
+		return Acceptance{}, &ConflictError{Code: ConflictNotAcceptable}
 	}
 	date := s.ProposedDate
 	if v := strings.TrimSpace(deref(in.Date)); v != "" {

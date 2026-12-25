@@ -42,9 +42,10 @@ WHERE id = $1
 RETURNING *;
 
 -- name: ListActiveSuggestions :many
--- その日に有効な（未回答で、有効期間の中の）提案を、作った順に返す
+-- その日に有効な（未回答で、有効期間の中の）提案を、作った順に返す。
+-- まとめた助言は、メンバーごとの非表示を除いて今日やること一覧で返すので、ここには含めない（weather-advice 要件11）
 SELECT * FROM suggestions
-WHERE household_id = $1 AND status = 'pending'
+WHERE household_id = $1 AND status = 'pending' AND group_key IS NULL
   AND valid_from <= sqlc.arg(on_date)::date AND (valid_until IS NULL OR valid_until >= sqlc.arg(on_date)::date)
 ORDER BY created_at, id;
 
@@ -75,3 +76,62 @@ WITH retracted AS (
   RETURNING id, plant_id, created_at
 )
 SELECT id, plant_id FROM retracted ORDER BY created_at, id;
+
+-- name: InsertGroupSuggestion :one
+-- まとめた助言を作る（weather-advice 要件11-1）。同じキー（まとめの鍵:日付）の行があれば作らずに行を返さない
+INSERT INTO suggestions (
+  household_id, provider_id, kind, action, task_seasonal_intervals,
+  message_key, message_params, reason_key, reason_params, valid_from, valid_until, dedupe_key, group_key
+) VALUES (
+  sqlc.arg(household_id), sqlc.arg(provider_id), sqlc.arg(kind), sqlc.arg(action), '{}',
+  sqlc.arg(message_key), sqlc.arg(message_params), sqlc.arg(reason_key), sqlc.arg(reason_params),
+  sqlc.arg(valid_from), sqlc.arg(valid_until), sqlc.arg(dedupe_key), sqlc.arg(group_key)
+)
+ON CONFLICT (household_id, dedupe_key) DO NOTHING
+RETURNING *;
+
+-- name: LockGroupSuggestion :one
+-- まとめた助言を作り直す前に、その日の1件の行をロックする
+SELECT * FROM suggestions WHERE household_id = $1 AND dedupe_key = $2 AND group_key IS NOT NULL FOR UPDATE;
+
+-- name: RefreshGroupSuggestion :one
+-- まとめた助言の内容を新しくし、撤回していたら未回答に戻す。変わったときだけ行を返す（変更通知を出すかを決めるため）
+UPDATE suggestions SET
+  kind = sqlc.arg(kind), message_key = sqlc.arg(message_key), message_params = sqlc.arg(message_params),
+  reason_key = sqlc.arg(reason_key), reason_params = sqlc.arg(reason_params), status = 'pending'
+WHERE id = sqlc.arg(id) AND (status <> 'pending' OR kind <> sqlc.arg(kind) OR message_key <> sqlc.arg(message_key)
+  OR message_params <> sqlc.arg(message_params) OR reason_key <> sqlc.arg(reason_key) OR reason_params <> sqlc.arg(reason_params))
+RETURNING *;
+
+-- name: RemoveGroupTargets :many
+-- まとめた助言の対象から、今回あてはまらなかった植物を外す
+DELETE FROM suggestion_targets WHERE suggestion_id = sqlc.arg(suggestion_id) AND plant_id <> ALL(sqlc.arg(plant_ids)::uuid[])
+RETURNING plant_id;
+
+-- name: AddGroupTargets :many
+-- まとめた助言の対象に、あてはまった植物を加える（すでにあれば何もしない）
+INSERT INTO suggestion_targets (suggestion_id, plant_id, household_id)
+SELECT sqlc.arg(suggestion_id), unnest(sqlc.arg(plant_ids)::uuid[]), sqlc.arg(household_id)
+ON CONFLICT DO NOTHING
+RETURNING plant_id;
+
+-- name: RetractGroupSuggestions :many
+-- プロバイダの、valid_from に始まる未回答のまとめた助言のうち、今回作らなかったもの（キーが keep_keys にないもの）を撤回する
+WITH retracted AS (
+  UPDATE suggestions SET status = 'expired'
+  WHERE household_id = sqlc.arg(household_id) AND provider_id = sqlc.arg(provider_id) AND group_key IS NOT NULL
+    AND status = 'pending' AND valid_from = sqlc.arg(valid_from) AND dedupe_key <> ALL(sqlc.arg(keep_keys)::text[])
+  RETURNING id, created_at
+)
+SELECT id FROM retracted ORDER BY created_at, id;
+
+-- name: GetSuggestionScope :one
+-- 見送りの権限と扱い（世帯で1つの状態か、メンバーごとの非表示か）を決めるため、提案の世帯とまとめの鍵を探す
+SELECT household_id, group_key FROM suggestions WHERE id = $1;
+
+-- name: HideGroupTargets :exec
+-- まとめた助言の、いまの対象の植物を、メンバーに hidden_until まで示さない。すでにあれば遅いほうの日にする（weather-advice 要件11-2）
+INSERT INTO advice_hides (user_id, household_id, plant_id, group_key, hidden_until)
+SELECT sqlc.arg(user_id), t.household_id, t.plant_id, sqlc.arg(group_key), sqlc.arg(hidden_until)
+FROM suggestion_targets t WHERE t.suggestion_id = sqlc.arg(suggestion_id)
+ON CONFLICT (user_id, plant_id, group_key) DO UPDATE SET hidden_until = GREATEST(advice_hides.hidden_until, EXCLUDED.hidden_until);

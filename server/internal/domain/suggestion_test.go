@@ -77,6 +77,17 @@ func TestPlanAcceptance(t *testing.T) {
 		}
 	})
 
+	t.Run("まとめた助言は、採用できない（世帯の全員の画面から消えるため。weather-advice 要件11-2）", func(t *testing.T) {
+		t.Parallel()
+		s := repottingSuggestion()
+		s.Kind, s.Action, s.GroupKey = domain.SuggestionDo, domain.SuggestionInfo, "weather:heat_outdoor"
+		_, err := domain.PlanAcceptance(s, domain.AcceptInput{}, today)
+		var conflict *domain.ConflictError
+		if !errors.As(err, &conflict) || conflict.Code != domain.ConflictNotAcceptable {
+			t.Errorf("err = %v, want %s", err, domain.ConflictNotAcceptable)
+		}
+	})
+
 	t.Run("タスクを作らない提案は、対応を記録するだけ", func(t *testing.T) {
 		t.Parallel()
 		s := repottingSuggestion()

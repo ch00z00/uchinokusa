@@ -85,6 +85,21 @@ func validProposal() advisor.Proposal {
 	}
 }
 
+// groupedProposal は、まとめた助言の正しい提案である（weather-advice 要件11-1）。
+func groupedProposal() advisor.Proposal {
+	today := civil.Date{Year: 2026, Month: 11, Day: 6}
+	return advisor.Proposal{
+		Kind:         domain.SuggestionDo,
+		Action:       domain.SuggestionInfo,
+		MessageKey:   "weather.heat_outdoor",
+		ReasonKey:    "weather.heat_outdoor.reason",
+		ReasonParams: map[string]any{"tempMax": 36.0, "threshold": 35.0},
+		ValidFrom:    today,
+		ValidUntil:   today,
+		GroupKey:     "weather:heat_outdoor",
+	}
+}
+
 func TestProposal_Validate(t *testing.T) {
 	t.Parallel()
 	if err := validProposal().Validate(); err != nil {
@@ -115,6 +130,46 @@ func TestProposal_Validate(t *testing.T) {
 				t.Errorf("err = %v, want it to mention %q", err, tt.want)
 			}
 		})
+	}
+
+	// まとめた助言：重複防止のキーは保存のときに「まとめの鍵:日付」で作るので、プロバイダは入れない。
+	// 今日だけ有効な、タスクに結びつかない情報の提案に限る（世帯で1件にまとめ、メンバーごとに見送るため）
+	if err := groupedProposal().Validate(); err != nil {
+		t.Errorf("valid grouped: err = %v", err)
+	}
+	for _, tt := range []struct {
+		name   string
+		modify func(*advisor.Proposal)
+		want   string
+	}{
+		{"まとめた助言に、重複防止のキーがある", func(p *advisor.Proposal) { p.DedupeKey = "weather:heat_outdoor:p1" }, "dedupe"},
+		{"まとめた助言が、タスクを作る", func(p *advisor.Proposal) {
+			p.Action, p.TaskKind, p.TaskSchedule = domain.SuggestionCreateTask, domain.CareRepotting, domain.Schedule{Base: domain.Interval{Value: 1, Unit: domain.IntervalMonth}}
+		}, "group"},
+		{"まとめた助言が、タスクに結びつく", func(p *advisor.Proposal) { p.TargetTaskID = uuid.Must(uuid.NewV7()) }, "group"},
+		{"まとめた助言が、今日だけでない", func(p *advisor.Proposal) { p.ValidUntil = civil.Date{Year: 2026, Month: 11, Day: 7} }, "group"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := groupedProposal()
+			tt.modify(&p)
+			if err := p.Validate(); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("err = %v, want it to mention %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestProposal_Suggestion_Grouped(t *testing.T) {
+	t.Parallel()
+	household, plant := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	got, err := groupedProposal().Suggestion("weather.v1", household, plant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 植物は持たず（対象の植物は別に持つ）、重複防止のキーは「まとめの鍵:日付」にする
+	if got.PlantID != uuid.Nil || got.GroupKey != "weather:heat_outdoor" || got.DedupeKey != "weather:heat_outdoor:2026-11-06" {
+		t.Errorf("plant = %s, group = %q, dedupe = %q", got.PlantID, got.GroupKey, got.DedupeKey)
 	}
 }
 

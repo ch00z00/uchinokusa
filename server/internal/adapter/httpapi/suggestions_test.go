@@ -45,6 +45,9 @@ func (f *fakeSuggestionService) List(_ context.Context, _, _ uuid.UUID, date *st
 
 func (f *fakeSuggestionService) Accept(_ context.Context, _, id uuid.UUID, in domain.AcceptInput) (domain.Suggestion, domain.CareTask, error) {
 	f.accepted = append(f.accepted, in)
+	if id == groupedSuggestionID {
+		return domain.Suggestion{}, domain.CareTask{}, &domain.ConflictError{Code: domain.ConflictNotAcceptable}
+	}
 	if id != testSuggestion.ID {
 		return domain.Suggestion{}, domain.CareTask{}, &domain.ConflictError{Code: domain.ConflictAlreadyResponded}
 	}
@@ -145,4 +148,15 @@ func TestDismissSuggestion(t *testing.T) {
 			t.Errorf("status = %d (%s)", rec.Code, rec.Body.String())
 		}
 	})
+}
+
+// groupedSuggestionID は、まとめた助言の ID である。偽物のサービスは、採用を not_acceptable にする（weather-advice 要件11-2）。
+var groupedSuggestionID = uuid.MustParse("01920000-0000-7000-8000-0000000000b9")
+
+func TestAcceptSuggestion_Grouped(t *testing.T) {
+	t.Parallel()
+	rec := serve(t, newSuggestionRouter(t, &fakeSuggestionService{}), http.MethodPost, "/v1/suggestions/"+groupedSuggestionID.String()+"/accept", "Bearer "+validToken, "")
+	if got := decode[struct{ Code string }](t, rec); rec.Code != http.StatusConflict || got.Code != "not_acceptable" {
+		t.Errorf("status = %d (%s)", rec.Code, rec.Body.String())
+	}
 }

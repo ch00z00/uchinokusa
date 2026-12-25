@@ -47,3 +47,20 @@ WHERE suggestions.household_id = $1 AND suggestions.task_id IS NULL AND suggesti
   AND suggestions.status = 'pending' AND plants.archived_at IS NULL
   AND suggestions.valid_from <= sqlc.arg(today)::date AND (suggestions.valid_until IS NULL OR suggestions.valid_until >= sqlc.arg(today)::date)
 ORDER BY suggestions.created_at, suggestions.id;
+
+-- name: ListHouseholdAdvice :many
+-- 今日やること一覧のまとめた助言（weather-advice 要件11-1・11-2）：今日有効な未回答のまとめた助言と、その対象の植物。
+-- アーカイブした植物と、一覧を読むメンバーが今日まで非表示にしている植物を除く。助言は作った順、植物は名前の順
+SELECT sqlc.embed(suggestions), plants.id AS plant_id_target, plants.name AS plant_name
+FROM suggestions
+JOIN suggestion_targets t ON t.suggestion_id = suggestions.id
+JOIN plants ON plants.id = t.plant_id
+WHERE suggestions.household_id = sqlc.arg(household_id) AND suggestions.group_key IS NOT NULL AND suggestions.status = 'pending'
+  AND suggestions.valid_from <= sqlc.arg(today)::date AND (suggestions.valid_until IS NULL OR suggestions.valid_until >= sqlc.arg(today)::date)
+  AND plants.archived_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM advice_hides h
+    WHERE h.user_id = sqlc.arg(user_id) AND h.plant_id = t.plant_id AND h.group_key = suggestions.group_key
+      AND h.hidden_until >= sqlc.arg(today)::date
+  )
+ORDER BY suggestions.created_at, suggestions.id, plants.name, plants.id;

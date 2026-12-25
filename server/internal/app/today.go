@@ -24,6 +24,9 @@ type TodayRepository interface {
 	Weather(ctx context.Context, householdID uuid.UUID, today civil.Date) (weather domain.TodayWeather, ok bool, err error)
 	// PlantAdvice は、タスクに結びつかない、today の時点で有効な未回答の提案を、植物名つきで返す（weather-advice 要件7-4）。
 	PlantAdvice(ctx context.Context, householdID uuid.UUID, today civil.Date) ([]domain.PlantAdvice, error)
+	// HouseholdAdvice は、today に有効な未回答のまとめた助言を、対象の植物つきで返す。アーカイブした植物と、
+	// userID のメンバーが today まで非表示にしている植物を除き、植物が残らない助言は返さない（weather-advice 要件11-1・11-2）。
+	HouseholdAdvice(ctx context.Context, householdID, userID uuid.UUID, today civil.Date) ([]domain.HouseholdAdvice, error)
 }
 
 // TodayService は、今日やること一覧を返す（要件9）。
@@ -60,7 +63,7 @@ func (s *TodayService) List(ctx context.Context, userID, householdID uuid.UUID, 
 	}
 	list := domain.TodayList{Date: today, Items: make([]domain.TodayItem, len(due))}
 	// 今日の天気とタスクに結びつかない助言は、今日やることがない日にも添える（weather-advice 要件3・7-4）
-	if err := s.addWeather(ctx, householdID, today, &list); err != nil {
+	if err := s.addWeather(ctx, householdID, userID, today, &list); err != nil {
 		return domain.TodayList{}, err
 	}
 	if len(due) == 0 {
@@ -95,7 +98,8 @@ func (s *TodayService) List(ctx context.Context, userID, householdID uuid.UUID, 
 }
 
 // addWeather は、今日の天気（保存済みの予報）と、タスクに結びつかない助言を一覧に添える。天気の提供元は呼ばない（weather-advice 要件9-2）。
-func (s *TodayService) addWeather(ctx context.Context, householdID uuid.UUID, today civil.Date, list *domain.TodayList) error {
+// まとめた助言は、一覧を読むメンバー（userID）が非表示にした植物を除く（要件11-2）。
+func (s *TodayService) addWeather(ctx context.Context, householdID, userID uuid.UUID, today civil.Date, list *domain.TodayList) error {
 	weather, ok, err := s.repo.Weather(ctx, householdID, today)
 	if err != nil {
 		return err
@@ -109,5 +113,10 @@ func (s *TodayService) addWeather(ctx context.Context, householdID uuid.UUID, to
 		return err
 	}
 	list.PlantAdvice = append([]domain.PlantAdvice{}, advice...) // なければ空（nil にしない）
+	grouped, err := s.repo.HouseholdAdvice(ctx, householdID, userID, today)
+	if err != nil {
+		return err
+	}
+	list.HouseholdAdvice = append([]domain.HouseholdAdvice{}, grouped...)
 	return nil
 }

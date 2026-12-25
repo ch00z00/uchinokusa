@@ -124,7 +124,7 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger) error 
 
 // newJobs は、定期ジョブの実行の仕組みを作る。ジョブの設定（JOB_AUDIENCE・JOB_SERVICE_ACCOUNT）がなければ、
 // エンドポイントを登録しないよう nil を返す（ローカルの開発）。
-func newJobs(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, advisors *advisor.Registry, advice app.AdviceEvaluator, places *app.HouseholdPlaceResolver, forecasts *app.WeatherUpdater) (httpapi.JobRunner, httpapi.JobTokenVerifier, error) {
+func newJobs(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, advisors *advisor.Registry, advice job.HouseholdEvaluator, places *app.HouseholdPlaceResolver, forecasts *app.WeatherUpdater) (httpapi.JobRunner, httpapi.JobTokenVerifier, error) {
 	if cfg.JobAudience == "" {
 		logger.Warn("job endpoints are disabled (JOB_AUDIENCE is not set)")
 		return nil, nil, nil

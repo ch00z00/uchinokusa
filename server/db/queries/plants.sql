@@ -66,9 +66,9 @@ RETURNING id;
 -- タスク・記録・メモ・提案は、外部キーの ON DELETE CASCADE でいっしょに消える（要件5-7）
 DELETE FROM plants WHERE id = $1 AND household_id = $2;
 
--- name: ListActivePlantIDs :many
--- すべての世帯の、アーカイブしていない植物（日次の助言の対象。ID の順）
-SELECT id FROM plants WHERE archived_at IS NULL ORDER BY id;
+-- name: ListAdviceHouseholdIDs :many
+-- アーカイブしていない植物のある世帯（日次の助言の対象。世帯ごとに評価して、まとめた助言を1件にするため。ID の順）
+SELECT DISTINCT household_id FROM plants WHERE archived_at IS NULL ORDER BY household_id;
 
 -- name: ListHouseholdActivePlantIDs :many
 -- 世帯の、アーカイブしていない植物（天気の助言の対象。作った順）

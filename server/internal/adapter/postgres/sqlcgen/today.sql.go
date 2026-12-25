@@ -113,7 +113,7 @@ func (q *Queries) GetTodayWeather(ctx context.Context, arg GetTodayWeatherParams
 }
 
 const listActiveTaskSuggestions = `-- name: ListActiveTaskSuggestions :many
-SELECT id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals FROM suggestions
+SELECT id, household_id, plant_id, task_id, provider_id, kind, action, task_kind, proposed_date, condition_text, message_key, message_params, reason_key, reason_params, valid_from, valid_until, status, responded_by, responded_at, dedupe_key, created_at, task_interval_value, task_interval_unit, task_seasonal_intervals, group_key FROM suggestions
 WHERE household_id = $1 AND task_id = ANY($2::uuid[])
   AND status = 'pending' AND kind IN ('avoid', 'conditional')
   AND valid_from <= $3::date AND (valid_until IS NULL OR valid_until >= $3::date)
@@ -161,6 +161,7 @@ func (q *Queries) ListActiveTaskSuggestions(ctx context.Context, arg ListActiveT
 			&i.TaskIntervalValue,
 			&i.TaskIntervalUnit,
 			&i.TaskSeasonalIntervals,
+			&i.GroupKey,
 		); err != nil {
 			return nil, err
 		}
@@ -237,8 +238,86 @@ func (q *Queries) ListDueTasks(ctx context.Context, arg ListDueTasksParams) ([]L
 	return items, nil
 }
 
+const listHouseholdAdvice = `-- name: ListHouseholdAdvice :many
+SELECT suggestions.id, suggestions.household_id, suggestions.plant_id, suggestions.task_id, suggestions.provider_id, suggestions.kind, suggestions.action, suggestions.task_kind, suggestions.proposed_date, suggestions.condition_text, suggestions.message_key, suggestions.message_params, suggestions.reason_key, suggestions.reason_params, suggestions.valid_from, suggestions.valid_until, suggestions.status, suggestions.responded_by, suggestions.responded_at, suggestions.dedupe_key, suggestions.created_at, suggestions.task_interval_value, suggestions.task_interval_unit, suggestions.task_seasonal_intervals, suggestions.group_key, plants.id AS plant_id_target, plants.name AS plant_name
+FROM suggestions
+JOIN suggestion_targets t ON t.suggestion_id = suggestions.id
+JOIN plants ON plants.id = t.plant_id
+WHERE suggestions.household_id = $1 AND suggestions.group_key IS NOT NULL AND suggestions.status = 'pending'
+  AND suggestions.valid_from <= $2::date AND (suggestions.valid_until IS NULL OR suggestions.valid_until >= $2::date)
+  AND plants.archived_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM advice_hides h
+    WHERE h.user_id = $3 AND h.plant_id = t.plant_id AND h.group_key = suggestions.group_key
+      AND h.hidden_until >= $2::date
+  )
+ORDER BY suggestions.created_at, suggestions.id, plants.name, plants.id
+`
+
+type ListHouseholdAdviceParams struct {
+	HouseholdID uuid.UUID
+	Today       pgtype.Date
+	UserID      uuid.UUID
+}
+
+type ListHouseholdAdviceRow struct {
+	Suggestion    Suggestion
+	PlantIDTarget uuid.UUID
+	PlantName     string
+}
+
+// 今日やること一覧のまとめた助言（weather-advice 要件11-1・11-2）：今日有効な未回答のまとめた助言と、その対象の植物。
+// アーカイブした植物と、一覧を読むメンバーが今日まで非表示にしている植物を除く。助言は作った順、植物は名前の順
+func (q *Queries) ListHouseholdAdvice(ctx context.Context, arg ListHouseholdAdviceParams) ([]ListHouseholdAdviceRow, error) {
+	rows, err := q.db.Query(ctx, listHouseholdAdvice, arg.HouseholdID, arg.Today, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHouseholdAdviceRow{}
+	for rows.Next() {
+		var i ListHouseholdAdviceRow
+		if err := rows.Scan(
+			&i.Suggestion.ID,
+			&i.Suggestion.HouseholdID,
+			&i.Suggestion.PlantID,
+			&i.Suggestion.TaskID,
+			&i.Suggestion.ProviderID,
+			&i.Suggestion.Kind,
+			&i.Suggestion.Action,
+			&i.Suggestion.TaskKind,
+			&i.Suggestion.ProposedDate,
+			&i.Suggestion.ConditionText,
+			&i.Suggestion.MessageKey,
+			&i.Suggestion.MessageParams,
+			&i.Suggestion.ReasonKey,
+			&i.Suggestion.ReasonParams,
+			&i.Suggestion.ValidFrom,
+			&i.Suggestion.ValidUntil,
+			&i.Suggestion.Status,
+			&i.Suggestion.RespondedBy,
+			&i.Suggestion.RespondedAt,
+			&i.Suggestion.DedupeKey,
+			&i.Suggestion.CreatedAt,
+			&i.Suggestion.TaskIntervalValue,
+			&i.Suggestion.TaskIntervalUnit,
+			&i.Suggestion.TaskSeasonalIntervals,
+			&i.Suggestion.GroupKey,
+			&i.PlantIDTarget,
+			&i.PlantName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlantAdvice = `-- name: ListPlantAdvice :many
-SELECT suggestions.id, suggestions.household_id, suggestions.plant_id, suggestions.task_id, suggestions.provider_id, suggestions.kind, suggestions.action, suggestions.task_kind, suggestions.proposed_date, suggestions.condition_text, suggestions.message_key, suggestions.message_params, suggestions.reason_key, suggestions.reason_params, suggestions.valid_from, suggestions.valid_until, suggestions.status, suggestions.responded_by, suggestions.responded_at, suggestions.dedupe_key, suggestions.created_at, suggestions.task_interval_value, suggestions.task_interval_unit, suggestions.task_seasonal_intervals, plants.name AS plant_name
+SELECT suggestions.id, suggestions.household_id, suggestions.plant_id, suggestions.task_id, suggestions.provider_id, suggestions.kind, suggestions.action, suggestions.task_kind, suggestions.proposed_date, suggestions.condition_text, suggestions.message_key, suggestions.message_params, suggestions.reason_key, suggestions.reason_params, suggestions.valid_from, suggestions.valid_until, suggestions.status, suggestions.responded_by, suggestions.responded_at, suggestions.dedupe_key, suggestions.created_at, suggestions.task_interval_value, suggestions.task_interval_unit, suggestions.task_seasonal_intervals, suggestions.group_key, plants.name AS plant_name
 FROM suggestions
 JOIN plants ON plants.id = suggestions.plant_id
 WHERE suggestions.household_id = $1 AND suggestions.task_id IS NULL AND suggestions.action <> 'create_task'
@@ -293,6 +372,7 @@ func (q *Queries) ListPlantAdvice(ctx context.Context, arg ListPlantAdviceParams
 			&i.Suggestion.TaskIntervalValue,
 			&i.Suggestion.TaskIntervalUnit,
 			&i.Suggestion.TaskSeasonalIntervals,
+			&i.Suggestion.GroupKey,
 			&i.PlantName,
 		); err != nil {
 			return nil, err

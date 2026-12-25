@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -24,6 +25,9 @@ type fakeToday struct {
 	advice      []domain.PlantAdvice
 	// weatherDates・adviceDates は、天気と助言を問い合わせた日付である
 	weatherDates, adviceDates []civil.Date
+	// householdAdvice は、メンバーごとのまとめた助言である（weather-advice 要件11）
+	householdAdvice map[uuid.UUID][]domain.HouseholdAdvice
+	householdDates  []civil.Date
 }
 
 func (f *fakeToday) TimeZoneOf(context.Context, uuid.UUID) (string, error) { return "Asia/Tokyo", nil }
@@ -56,6 +60,11 @@ func (f *fakeToday) Weather(_ context.Context, _ uuid.UUID, today civil.Date) (d
 func (f *fakeToday) PlantAdvice(_ context.Context, _ uuid.UUID, today civil.Date) ([]domain.PlantAdvice, error) {
 	f.adviceDates = append(f.adviceDates, today)
 	return f.advice, nil
+}
+
+func (f *fakeToday) HouseholdAdvice(_ context.Context, _, userID uuid.UUID, today civil.Date) ([]domain.HouseholdAdvice, error) {
+	f.householdDates = append(f.householdDates, today)
+	return f.householdAdvice[userID], nil
 }
 
 func newTodayService(f householdFixture, repo *fakeToday) *app.TodayService {
@@ -199,6 +208,36 @@ func TestTodayService_List(t *testing.T) {
 		}
 		if got.Weather != nil || got.PlantAdvice == nil || len(got.PlantAdvice) != 0 {
 			t.Errorf("weather = %+v, plantAdvice = %#v, want nil and an empty slice", got.Weather, got.PlantAdvice)
+		}
+	})
+
+	// まとめた助言は、一覧を読むメンバーの非表示を除いて返す（weather-advice 要件11-2）
+	t.Run("まとめた助言を、一覧を読むメンバーのもので、今日の日付で読んで添える", func(t *testing.T) {
+		t.Parallel()
+		f := newHouseholdFixture()
+		heat := domain.HouseholdAdvice{
+			Suggestion: domain.Suggestion{ID: uuid.Must(uuid.NewV7()), GroupKey: "weather:heat_outdoor"},
+			Plants:     []domain.AdvicePlant{{ID: uuid.Must(uuid.NewV7()), Name: "ローズマリー"}},
+		}
+		repo := &fakeToday{householdAdvice: map[uuid.UUID][]domain.HouseholdAdvice{f.viewer: {heat}}}
+		got, err := newTodayService(f, repo).List(t.Context(), f.viewer, f.household, ptr("2026-11-07"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.HouseholdAdvice) != 1 || got.HouseholdAdvice[0].Suggestion.ID != heat.Suggestion.ID {
+			t.Errorf("householdAdvice = %+v", got.HouseholdAdvice)
+		}
+		if !slices.Equal(repo.householdDates, []civil.Date{{Year: 2026, Month: 11, Day: 7}}) {
+			t.Errorf("household advice dates = %v", repo.householdDates)
+		}
+
+		// ほかのメンバーが見ると、そのメンバーのまとめた助言になる（なければ空で、nil にしない）
+		other, err := newTodayService(f, repo).List(t.Context(), f.editor, f.household, ptr("2026-11-07"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other.HouseholdAdvice == nil || len(other.HouseholdAdvice) != 0 {
+			t.Errorf("editor householdAdvice = %#v, want an empty slice", other.HouseholdAdvice)
 		}
 	})
 

@@ -96,6 +96,7 @@ const (
 	ErrorCodeInternal              ErrorCode = "internal"
 	ErrorCodeInvitationInvalid     ErrorCode = "invitation_invalid"
 	ErrorCodeLastOwner             ErrorCode = "last_owner"
+	ErrorCodeNotAcceptable         ErrorCode = "not_acceptable"
 	ErrorCodeNotFound              ErrorCode = "not_found"
 	ErrorCodeOwnerTransferRequired ErrorCode = "owner_transfer_required"
 	ErrorCodeRateLimited           ErrorCode = "rate_limited"
@@ -126,6 +127,8 @@ func (e ErrorCode) Valid() bool {
 	case ErrorCodeInvitationInvalid:
 		return true
 	case ErrorCodeLastOwner:
+		return true
+	case ErrorCodeNotAcceptable:
 		return true
 	case ErrorCodeNotFound:
 		return true
@@ -478,6 +481,12 @@ type AcceptSuggestionRequest struct {
 	Date *string `json:"date,omitempty"`
 }
 
+// AdvicePlant defines model for AdvicePlant.
+type AdvicePlant struct {
+	PlantId   openapi_types.UUID `json:"plantId"`
+	PlantName string             `json:"plantName"`
+}
+
 // CalendarNote defines model for CalendarNote.
 type CalendarNote struct {
 	// Date メモを書いた日（世帯のタイムゾーン）
@@ -747,6 +756,7 @@ type CompletionConflict struct {
 	// | `undo_expired` | 409 | 記録を取り消せない（記録してから10分を過ぎた、またはあとに記録がある） |
 	// | `already_responded` | 409 | 提案はすでに採用・見送りされている |
 	// | `suggestion_expired` | 409 | 提案の有効期間が過ぎている |
+	// | `not_acceptable` | 409 | まとめた助言は採用できない（見送りを使う） |
 	// | `owner_transfer_required` | 409 | ほかにメンバーのいる世帯の唯一のオーナーなので、アカウントを削除できない（先にオーナー権限を移す） |
 	// | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
 	// | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
@@ -916,6 +926,7 @@ type Error struct {
 	// | `undo_expired` | 409 | 記録を取り消せない（記録してから10分を過ぎた、またはあとに記録がある） |
 	// | `already_responded` | 409 | 提案はすでに採用・見送りされている |
 	// | `suggestion_expired` | 409 | 提案の有効期間が過ぎている |
+	// | `not_acceptable` | 409 | まとめた助言は採用できない（見送りを使う） |
 	// | `owner_transfer_required` | 409 | ほかにメンバーのいる世帯の唯一のオーナーなので、アカウントを削除できない（先にオーナー権限を移す） |
 	// | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
 	// | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
@@ -949,6 +960,7 @@ type Error struct {
 // | `undo_expired` | 409 | 記録を取り消せない（記録してから10分を過ぎた、またはあとに記録がある） |
 // | `already_responded` | 409 | 提案はすでに採用・見送りされている |
 // | `suggestion_expired` | 409 | 提案の有効期間が過ぎている |
+// | `not_acceptable` | 409 | まとめた助言は採用できない（見送りを使う） |
 // | `owner_transfer_required` | 409 | ほかにメンバーのいる世帯の唯一のオーナーなので、アカウントを削除できない（先にオーナー権限を移す） |
 // | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
 // | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
@@ -991,6 +1003,15 @@ type Household struct {
 	//
 	// 値は今後も追加されうるため、アプリは知らない値のとき状態を出さない
 	WeatherStatus WeatherStatus `json:"weatherStatus"`
+}
+
+// HouseholdAdvice まとめた助言と、その対象の植物（weather-advice 要件11-1）
+type HouseholdAdvice struct {
+	// Plants 対象の植物（1つ以上、名前の順）。アーカイブした植物と、一覧を読むメンバーが見送った植物は入らない
+	Plants []AdvicePlant `json:"plants"`
+
+	// Suggestion まとめた助言。`plantId` はない。見送りは `POST /suggestions/{suggestionId}/dismiss`（閲覧者もできる）。採用はできない
+	Suggestion Suggestion `json:"suggestion"`
 }
 
 // HouseholdLocation 天気に使っている世帯の地点（weather-advice 要件1）。地点は、世帯の地域（都道府県・市区町村）から、サーバーが自動で決める。
@@ -1199,6 +1220,7 @@ type OwnerTransferRequired struct {
 	// | `undo_expired` | 409 | 記録を取り消せない（記録してから10分を過ぎた、またはあとに記録がある） |
 	// | `already_responded` | 409 | 提案はすでに採用・見送りされている |
 	// | `suggestion_expired` | 409 | 提案の有効期間が過ぎている |
+	// | `not_acceptable` | 409 | まとめた助言は採用できない（見送りを使う） |
 	// | `owner_transfer_required` | 409 | ほかにメンバーのいる世帯の唯一のオーナーなので、アカウントを削除できない（先にオーナー権限を移す） |
 	// | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
 	// | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
@@ -1480,8 +1502,13 @@ type TodayList struct {
 	// Date 一覧の「今日」
 	//
 	// Examples: 2026-10-26
-	Date  Date        `json:"date"`
-	Items []TodayItem `json:"items"`
+	Date Date `json:"date"`
+
+	// HouseholdAdvice 規則ごとに世帯に1件にまとめた助言（屋外の暑さ・風など。weather-advice 要件11-1）。なければ空。作った順に並ぶ。
+	// 一覧を読むメンバーが見送った植物は、その日（「この冬は再表示しない」ならその冬）の間は除く。植物が残らない助言は入らない。
+	// 見送りは見送ったメンバーの画面だけで、ほかのメンバーには出続ける（要件11-2）。天気の助言は、`plantAdvice` ではなくここに入る
+	HouseholdAdvice []HouseholdAdvice `json:"householdAdvice"`
+	Items           []TodayItem       `json:"items"`
 
 	// Next `items` が空のときの、直近の次の予定。予定がなければ、項目がない
 	Next *TodayItem `json:"next,omitempty"`
@@ -1975,7 +2002,7 @@ type ServerInterface interface {
 	// AcceptSuggestion 提案を採用する（編集者以上）
 	// (POST /suggestions/{suggestionId}/accept)
 	AcceptSuggestion(w http.ResponseWriter, r *http.Request, suggestionId SuggestionId)
-	// DismissSuggestion 提案を見送る（編集者以上）
+	// DismissSuggestion 提案を見送る（編集者以上。まとめた助言は閲覧者も）
 	// (POST /suggestions/{suggestionId}/dismiss)
 	DismissSuggestion(w http.ResponseWriter, r *http.Request, suggestionId SuggestionId)
 	// DeleteCareTask お手入れタスクを削除する（編集者以上）
@@ -9015,7 +9042,7 @@ type StrictServerInterface interface {
 	// AcceptSuggestion 提案を採用する（編集者以上）
 	// (POST /suggestions/{suggestionId}/accept)
 	AcceptSuggestion(ctx context.Context, request AcceptSuggestionRequestObject) (AcceptSuggestionResponseObject, error)
-	// DismissSuggestion 提案を見送る（編集者以上）
+	// DismissSuggestion 提案を見送る（編集者以上。まとめた助言は閲覧者も）
 	// (POST /suggestions/{suggestionId}/dismiss)
 	DismissSuggestion(ctx context.Context, request DismissSuggestionRequestObject) (DismissSuggestionResponseObject, error)
 	// DeleteCareTask お手入れタスクを削除する（編集者以上）

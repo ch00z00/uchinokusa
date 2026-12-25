@@ -2,7 +2,6 @@ package advisor
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/ch00z00/uchinokusa/server/internal/domain"
 )
@@ -47,23 +46,17 @@ func (w Weather) Advise(_ context.Context, in Context) ([]Proposal, error) {
 }
 
 // outdoorInfo は、屋外の植物への、今日だけ有効な情報の提案である。理由には、もとにした予報の値としきい値を入れる（要件8-4）。
-// 重複防止のキーに日付を入れて、見送ったらその日は再び出さず、翌日は作り直す（設計の判断3、要件7-6・7-7）。
+// 規則ごとに世帯に1件にまとめるので（要件11-1）、まとめの鍵を weather:{規則のID} にし、植物名は文言に入れない。
+// 重複防止のキーは、保存のときに「まとめの鍵:日付」で作る（見送りはメンバーごとの非表示で、翌日は新しい1件になる）。
 func outdoorInfo(in Context, rule string, reason map[string]any) Proposal {
 	return Proposal{
-		Kind:          domain.SuggestionDo,
-		Action:        domain.SuggestionInfo,
-		MessageKey:    "weather." + rule,
-		MessageParams: map[string]any{"plantName": in.Plant.Name},
-		ReasonKey:     "weather." + rule + ".reason",
-		ReasonParams:  reason,
-		ValidFrom:     in.Today,
-		ValidUntil:    in.Today,
-		DedupeKey:     weatherDedupeKey(rule, in),
+		Kind:         domain.SuggestionDo,
+		Action:       domain.SuggestionInfo,
+		MessageKey:   "weather." + rule,
+		ReasonKey:    "weather." + rule + ".reason",
+		ReasonParams: reason,
+		ValidFrom:    in.Today,
+		ValidUntil:   in.Today,
+		GroupKey:     "weather:" + rule,
 	}
-}
-
-// weatherDedupeKey は、weather:{規則のID}:{植物のID}:{タスクのID または -}:{日付} である（設計の判断3）。
-// いまの規則はタスクに結びつかないので、タスクは「-」にする。
-func weatherDedupeKey(rule string, in Context) string {
-	return fmt.Sprintf("weather:%s:%s:-:%s", rule, in.Plant.ID, in.Today)
 }

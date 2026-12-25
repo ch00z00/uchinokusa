@@ -20,13 +20,23 @@ func (s *server) GetToday(ctx context.Context, req oapi.GetTodayRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	// plantAdvice は必須の配列なので、なくても null ではなく [] にする
-	out := oapi.GetToday200JSONResponse{Date: toDate(list.Date), Items: make([]oapi.TodayItem, len(list.Items)), PlantAdvice: make([]oapi.PlantAdvice, len(list.PlantAdvice))}
+	// plantAdvice・householdAdvice は必須の配列なので、なくても null ではなく [] にする
+	out := oapi.GetToday200JSONResponse{
+		Date: toDate(list.Date), Items: make([]oapi.TodayItem, len(list.Items)),
+		PlantAdvice: make([]oapi.PlantAdvice, len(list.PlantAdvice)), HouseholdAdvice: make([]oapi.HouseholdAdvice, len(list.HouseholdAdvice)),
+	}
 	for i, item := range list.Items {
 		out.Items[i] = toTodayItem(item)
 	}
 	for i, a := range list.PlantAdvice {
 		out.PlantAdvice[i] = oapi.PlantAdvice{PlantId: a.PlantID, PlantName: a.PlantName, Suggestion: toSuggestion(a.Suggestion)}
+	}
+	for i, a := range list.HouseholdAdvice {
+		plants := make([]oapi.AdvicePlant, len(a.Plants))
+		for j, p := range a.Plants {
+			plants[j] = oapi.AdvicePlant{PlantId: p.ID, PlantName: p.Name}
+		}
+		out.HouseholdAdvice[i] = oapi.HouseholdAdvice{Suggestion: toSuggestion(a.Suggestion), Plants: plants}
 	}
 	if list.Weather != nil {
 		w := toTodayWeather(*list.Weather)

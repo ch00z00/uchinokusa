@@ -64,6 +64,10 @@ type Proposal struct {
 	ValidUntil    civil.Date // 期限がなければゼロ値
 	// DedupeKey は、同じ提案を見分けるキーである（例：repotting:initial:{plantID}）。世帯の中で同じキーの提案は二度作らない。
 	DedupeKey string
+	// GroupKey は、まとめた助言の鍵である（例：weather:heat_outdoor。weather-advice 要件11-1）。
+	// 鍵のある提案は、世帯の評価で同じ鍵ごとに1件にまとめ、提案を返した植物を対象として持つ。
+	// 重複防止のキーは保存のときに「鍵:日付」で作るので、DedupeKey は空にする
+	GroupKey string
 }
 
 // Validate は、提案が保存できる形かを確かめる。プロバイダの誤りで、表示も採用もできない提案を保存しないため。
@@ -92,7 +96,16 @@ func (p Proposal) Validate() error {
 	if p.ReasonKey == "" {
 		errs = append(errs, errors.New("reason key is empty"))
 	}
-	if p.DedupeKey == "" {
+	switch {
+	case p.GroupKey != "":
+		// まとめた助言：世帯で1件にまとめ、メンバーごとに見送るので、今日だけ有効な、タスクに結びつかない情報に限る
+		if p.DedupeKey != "" {
+			errs = append(errs, errors.New("grouped proposal must not have a dedupe key"))
+		}
+		if p.Action != domain.SuggestionInfo || p.TargetTaskID != uuid.Nil || p.ValidUntil != p.ValidFrom {
+			errs = append(errs, errors.New("grouped proposal must be info for one day without a target task"))
+		}
+	case p.DedupeKey == "":
 		errs = append(errs, errors.New("dedupe key is empty"))
 	}
 	if p.ValidFrom.IsZero() || (!p.ValidUntil.IsZero() && p.ValidUntil.Before(p.ValidFrom)) {
@@ -111,6 +124,11 @@ func (p Proposal) Suggestion(providerID string, householdID, plantID uuid.UUID) 
 	if err != nil {
 		return domain.Suggestion{}, fmt.Errorf("reason params: %w", err)
 	}
+	dedupeKey := p.DedupeKey
+	if p.GroupKey != "" {
+		// まとめた助言は植物を持たない。対象の植物は保存のときに別に持つ
+		plantID, dedupeKey = uuid.Nil, GroupDedupeKey(p.GroupKey, p.ValidFrom)
+	}
 	return domain.Suggestion{
 		HouseholdID:   householdID,
 		PlantID:       plantID,
@@ -128,9 +146,15 @@ func (p Proposal) Suggestion(providerID string, householdID, plantID uuid.UUID) 
 		ReasonParams:  reason,
 		ValidFrom:     p.ValidFrom,
 		ValidUntil:    p.ValidUntil,
-		DedupeKey:     p.DedupeKey,
+		DedupeKey:     dedupeKey,
+		GroupKey:      p.GroupKey,
 		Status:        domain.SuggestionPending,
 	}, nil
+}
+
+// GroupDedupeKey は、まとめた助言の重複防止のキー「まとめの鍵:日付」である。世帯でその日に1件にするため。
+func GroupDedupeKey(groupKey string, on civil.Date) string {
+	return groupKey + ":" + on.String()
 }
 
 // paramsJSON は、i18n のパラメーターを JSON にする。パラメーターがなければ {} にする。

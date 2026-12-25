@@ -11,6 +11,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdviceHide struct {
+	UserID      uuid.UUID
+	HouseholdID uuid.UUID
+	PlantID     uuid.UUID
+	GroupKey    string
+	HiddenUntil pgtype.Date
+}
+
 type CareRecord struct {
 	ID                uuid.UUID
 	HouseholdID       uuid.UUID
@@ -200,6 +208,13 @@ type Suggestion struct {
 	TaskIntervalValue     pgtype.Int4
 	TaskIntervalUnit      *string
 	TaskSeasonalIntervals []byte
+	GroupKey              *string
+}
+
+type SuggestionTarget struct {
+	SuggestionID uuid.UUID
+	PlantID      uuid.UUID
+	HouseholdID  uuid.UUID
 }
 
 type User struct {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -38,6 +39,16 @@ type SuggestionRepository interface {
 	Accept(ctx context.Context, householdID, id, actorID uuid.UUID, in domain.AcceptInput, today civil.Date) (domain.Suggestion, domain.CareTask, error)
 	// Dismiss は、提案の行をロックして見送る（domain.CheckDismiss）。
 	Dismiss(ctx context.Context, householdID, id, actorID uuid.UUID) (domain.Suggestion, error)
+	// SaveGroup は、まとめた助言を、世帯にその日の1件として保存し、対象の植物を plantIDs に入れ替える（weather-advice 要件11-1・11-3）。
+	// すでにあれば内容を新しくし、撤回していたら未回答に戻す。新しく作った・内容か対象が変わったときだけ changed を true にし、変更を知らせる。
+	SaveGroup(ctx context.Context, s domain.Suggestion, plantIDs []uuid.UUID) (saved domain.Suggestion, changed bool, err error)
+	// RetractGroups は、プロバイダの、validFrom に始まる未回答のまとめた助言のうち、キーが keep にないものを撤回する。
+	RetractGroups(ctx context.Context, householdID uuid.UUID, providerID string, validFrom civil.Date, keep []string) error
+	// Scope は、提案が属する世帯と、まとめの鍵（まとめない提案なら空）を返す。提案がなければ domain.ErrNotFound を返す。
+	Scope(ctx context.Context, id uuid.UUID) (householdID uuid.UUID, groupKey string, err error)
+	// Hide は、まとめた助言の行をロックし、いまの対象の植物を、メンバーに until の日まで示さないようにする（weather-advice 要件11-2）。
+	// 提案の状態は変えない。未回答でなければ domain.CheckDismiss のエラーを返す。
+	Hide(ctx context.Context, householdID, id, userID uuid.UUID, until civil.Date) (domain.Suggestion, error)
 }
 
 // AdviceEvaluator は、出来事をきっかけに提案を評価する（実装は SuggestionService）。
@@ -74,10 +85,23 @@ func NewSuggestionService(repo SuggestionRepository, registry *advisor.Registry,
 //
 // プロバイダが今回返さなかった前の未回答の提案は撤回する（範囲は retract）。予定日を変えたあとに前の予定日についての助言が、
 // 予報が変わったあとに前の予報についての助言が残らないようにするため。失敗したプロバイダの提案は撤回しない。
+//
+// まとめた提案（GroupKey のある提案）は、ほかの植物があてはまるかわからないので、ここでは保存せず記録だけする（EvaluateHousehold で扱う）。
 func (s *SuggestionService) Evaluate(ctx context.Context, ev AdviceEvent) []domain.Suggestion {
+	return s.evaluatePlant(ctx, ev, nil)
+}
+
+// evaluatePlant は、1つの植物を評価する。groups があれば、まとめた提案を保存せずに groups に集める。
+func (s *SuggestionService) evaluatePlant(ctx context.Context, ev AdviceEvent, groups *groupCollector) []domain.Suggestion {
 	subject, err := s.repo.Subject(ctx, ev.PlantID)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "load advice subject", "trigger", ev.Trigger, "plant_id", ev.PlantID, "error", err)
+		if groups != nil && !errors.Is(err, domain.ErrNotFound) {
+			// 読めなかった植物があてはまるかわからないので、まとめた助言は作り直さない（消えた植物は飛ばしてよい）
+			for _, a := range s.registry.For(ev.Trigger) {
+				groups.fail(a.ID())
+			}
+		}
 		return nil
 	}
 	if subject.Plant.ArchivedAt != nil {
@@ -90,10 +114,17 @@ func (s *SuggestionService) Evaluate(ctx context.Context, ev AdviceEvent) []doma
 		proposals, err := advise(ctx, a, in)
 		if err != nil {
 			s.logger.ErrorContext(ctx, "advisor failed", "advisor", a.ID(), "trigger", ev.Trigger, "plant_id", ev.PlantID, "error", err)
+			if groups != nil {
+				groups.fail(a.ID())
+			}
 			continue
 		}
 		keep := make([]string, 0, len(proposals))
 		for _, p := range proposals {
+			if p.GroupKey != "" {
+				s.collect(ctx, a.ID(), subject.Plant.ID, p, groups)
+				continue
+			}
 			// 保存に失敗した提案も、プロバイダの今の考えには入っているので、撤回しない
 			keep = append(keep, p.DedupeKey)
 			saved, ok, err := s.save(ctx, a.ID(), subject, p)
@@ -110,10 +141,27 @@ func (s *SuggestionService) Evaluate(ctx context.Context, ev AdviceEvent) []doma
 	return created
 }
 
+// collect は、まとめた提案を groups に集める。groups がなければ（1つの植物の評価なら）記録だけする。
+func (s *SuggestionService) collect(ctx context.Context, providerID string, plantID uuid.UUID, p advisor.Proposal, groups *groupCollector) {
+	if groups == nil {
+		s.logger.ErrorContext(ctx, "grouped proposal outside household evaluation", "advisor", providerID, "group_key", p.GroupKey, "plant_id", plantID)
+		return
+	}
+	if err := p.Validate(); err != nil {
+		s.logger.ErrorContext(ctx, "invalid grouped proposal", "advisor", providerID, "group_key", p.GroupKey, "plant_id", plantID, "error", err)
+		return
+	}
+	groups.add(providerID, plantID, p)
+}
+
 // EvaluateHousehold は、世帯の、アーカイブしていない植物を、きっかけで1つずつ評価する（weather-advice 要件7-8）。
+// まとめた提案は、すべての植物を評価してから、プロバイダとまとめの鍵ごとに世帯に1件にして保存し、
+// その日のほかのまとめた助言を撤回する（要件11-1・11-3）。植物の評価に失敗したプロバイダのまとめた助言は、
+// 一部の植物だけでまとめると対象から漏れるので、保存も撤回もしない。
 // きっかけのプロバイダがなければ、植物を読まない。エラーは返さず記録だけする。
 func (s *SuggestionService) EvaluateHousehold(ctx context.Context, householdID uuid.UUID, trigger advisor.Trigger) {
-	if len(s.registry.For(trigger)) == 0 {
+	advisors := s.registry.For(trigger)
+	if len(advisors) == 0 {
 		return
 	}
 	plants, err := s.repo.ActivePlantIDs(ctx, householdID)
@@ -121,10 +169,66 @@ func (s *SuggestionService) EvaluateHousehold(ctx context.Context, householdID u
 		s.logger.ErrorContext(ctx, "list household plants for advice", "trigger", trigger, "household_id", householdID, "error", err)
 		return
 	}
+	groups := newGroupCollector()
 	for _, id := range plants {
-		s.Evaluate(ctx, AdviceEvent{Trigger: trigger, PlantID: id})
+		s.evaluatePlant(ctx, AdviceEvent{Trigger: trigger, PlantID: id}, groups)
+	}
+	today, err := s.today(ctx, householdID)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "household today for grouped advice", "trigger", trigger, "household_id", householdID, "error", err)
+		return
+	}
+	for _, a := range advisors {
+		if groups.failed[a.ID()] {
+			continue
+		}
+		keep := []string{}
+		for _, g := range groups.of(a.ID()) {
+			sg, err := g.proposal.Suggestion(a.ID(), householdID, uuid.Nil)
+			if err != nil {
+				s.logger.ErrorContext(ctx, "build grouped suggestion", "advisor", a.ID(), "group_key", g.proposal.GroupKey, "error", err)
+				continue
+			}
+			// 保存に失敗した助言も、プロバイダの今の考えには入っているので、撤回しない
+			keep = append(keep, sg.DedupeKey)
+			if _, _, err := s.repo.SaveGroup(ctx, sg, g.plants); err != nil {
+				s.logger.ErrorContext(ctx, "save grouped suggestion", "advisor", a.ID(), "dedupe_key", sg.DedupeKey, "household_id", householdID, "error", err)
+			}
+		}
+		if err := s.repo.RetractGroups(ctx, householdID, a.ID(), today, keep); err != nil {
+			s.logger.ErrorContext(ctx, "retract grouped suggestions", "advisor", a.ID(), "household_id", householdID, "error", err)
+		}
 	}
 }
+
+// groupCollector は、世帯の評価で、プロバイダとまとめの鍵ごとに、まとめた提案とあてはまった植物を集める。
+// 保存の順をそろえるため、鍵は初めて現れた順に持つ。
+type groupCollector struct {
+	groups map[string][]*collectedGroup // プロバイダの ID → まとめの鍵の順
+	failed map[string]bool              // 植物の評価に失敗したプロバイダ
+}
+
+type collectedGroup struct {
+	proposal advisor.Proposal // 最初にあてはまった植物の提案（理由の予報の値は世帯で同じ）
+	plants   []uuid.UUID
+}
+
+func newGroupCollector() *groupCollector {
+	return &groupCollector{groups: map[string][]*collectedGroup{}, failed: map[string]bool{}}
+}
+
+func (c *groupCollector) add(providerID string, plantID uuid.UUID, p advisor.Proposal) {
+	for _, g := range c.groups[providerID] {
+		if g.proposal.GroupKey == p.GroupKey {
+			g.plants = append(g.plants, plantID)
+			return
+		}
+	}
+	c.groups[providerID] = append(c.groups[providerID], &collectedGroup{proposal: p, plants: []uuid.UUID{plantID}})
+}
+
+func (c *groupCollector) fail(providerID string)                 { c.failed[providerID] = true }
+func (c *groupCollector) of(providerID string) []*collectedGroup { return c.groups[providerID] }
 
 // RetractWeatherAdvice は、世帯の、天気の助言（weather_updated をきっかけに持つプロバイダの提案）の未回答のものを撤回する。
 // 世帯の地点がなくなった・変わったときに使う（weather-advice 要件1-5）。エラーは返さず記録だけする。
@@ -215,12 +319,27 @@ func (s *SuggestionService) Accept(ctx context.Context, userID, suggestionID uui
 }
 
 // Dismiss は、提案を見送る。同じ重複防止のキーの提案は、このあと作らない（要件17-6）。編集者以上ができる。
+// まとめた助言（weather-advice 要件11-2）は、世帯の状態を変えず、見送ったメンバーに、いまの対象の植物を今日まで示さない。
+// 世帯の記録もほかのメンバーの画面も変えないので、閲覧者を含む世帯の全員ができる（要件11-4）。
 func (s *SuggestionService) Dismiss(ctx context.Context, userID, suggestionID uuid.UUID) (domain.Suggestion, error) {
-	householdID, err := s.authorize(ctx, userID, suggestionID)
+	householdID, groupKey, err := s.repo.Scope(ctx, suggestionID)
 	if err != nil {
 		return domain.Suggestion{}, err
 	}
-	return s.repo.Dismiss(ctx, householdID, suggestionID, userID)
+	if groupKey == "" {
+		if _, err := s.authz.Require(ctx, userID, householdID, domain.ActionTaskWrite); err != nil {
+			return domain.Suggestion{}, err
+		}
+		return s.repo.Dismiss(ctx, householdID, suggestionID, userID)
+	}
+	if _, err := s.authz.Require(ctx, userID, householdID, domain.ActionRead); err != nil {
+		return domain.Suggestion{}, err
+	}
+	today, err := s.today(ctx, householdID)
+	if err != nil {
+		return domain.Suggestion{}, err
+	}
+	return s.repo.Hide(ctx, householdID, suggestionID, userID, today)
 }
 
 // authorize は、提案の世帯で、タスクの権限を確かめる。入力の検証より先に行う。

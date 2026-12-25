@@ -890,7 +890,8 @@ export interface paths {
          * 提案を採用する（編集者以上）
          * @description `create_task` の提案は、提案日（`date` を送れば、その日）を予定日にしたタスクを作る（要件17-4・17-5）。
          *     ほかの行動の提案は、採用したことを記録するだけ（`skip_today` のスキップは、アプリが記録の API で行う）。`date` は `create_task` の提案だけで送れる。
-         *     採用・見送り済みなら `409 already_responded`、有効期間を過ぎていれば `409 suggestion_expired`
+         *     採用・見送り済みなら `409 already_responded`、有効期間を過ぎていれば `409 suggestion_expired`。
+         *     まとめた助言（`TodayList.householdAdvice`）は採用できず `409 not_acceptable`（見送りを使う。weather-advice 要件11-2）
          */
         post: operations["acceptSuggestion"];
         delete?: never;
@@ -912,8 +913,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 提案を見送る（編集者以上）
-         * @description 同じ提案（重複防止のキーが同じもの）は、このあと作らない（要件17-6）。採用・見送り済みなら `409 already_responded`
+         * 提案を見送る（編集者以上。まとめた助言は閲覧者も）
+         * @description 同じ提案（重複防止のキーが同じもの）は、このあと作らない（要件17-6）。採用・見送り済みなら `409 already_responded`。
+         *     まとめた助言（`TodayList.householdAdvice`。weather-advice 要件11-2）は、提案の状態を変えず、見送ったメンバーにだけ、いまの対象の植物を今日の間は示さない。
+         *     ほかのメンバーには出続け、応答の `status` も `pending` のまま。閲覧者を含む世帯の全員ができる。撤回された助言なら `409 already_responded`
          */
         post: operations["dismissSuggestion"];
         delete?: never;
@@ -1470,6 +1473,24 @@ export interface components {
              *     タスクを作る提案（`action` が `create_task`）と、アーカイブした植物への提案は入らない（植物の画面の提案の一覧で扱う）
              */
             plantAdvice: components["schemas"]["PlantAdvice"][];
+            /**
+             * @description 規則ごとに世帯に1件にまとめた助言（屋外の暑さ・風など。weather-advice 要件11-1）。なければ空。作った順に並ぶ。
+             *     一覧を読むメンバーが見送った植物は、その日（「この冬は再表示しない」ならその冬）の間は除く。植物が残らない助言は入らない。
+             *     見送りは見送ったメンバーの画面だけで、ほかのメンバーには出続ける（要件11-2）。天気の助言は、`plantAdvice` ではなくここに入る
+             */
+            householdAdvice: components["schemas"]["HouseholdAdvice"][];
+        };
+        /** @description まとめた助言と、その対象の植物（weather-advice 要件11-1） */
+        HouseholdAdvice: {
+            /** @description まとめた助言。`plantId` はない。見送りは `POST /suggestions/{suggestionId}/dismiss`（閲覧者もできる）。採用はできない */
+            suggestion: components["schemas"]["Suggestion"];
+            /** @description 対象の植物（1つ以上、名前の順）。アーカイブした植物と、一覧を読むメンバーが見送った植物は入らない */
+            plants: components["schemas"]["AdvicePlant"][];
+        };
+        AdvicePlant: {
+            /** Format: uuid */
+            plantId: string;
+            plantName: string;
         };
         /** @description 今日の天気。保存済みの予報を返し、天気の提供元には問い合わせない */
         TodayWeather: {
@@ -1776,13 +1797,14 @@ export interface components {
          *     | `undo_expired` | 409 | 記録を取り消せない（記録してから10分を過ぎた、またはあとに記録がある） |
          *     | `already_responded` | 409 | 提案はすでに採用・見送りされている |
          *     | `suggestion_expired` | 409 | 提案の有効期間が過ぎている |
+         *     | `not_acceptable` | 409 | まとめた助言は採用できない（見送りを使う） |
          *     | `owner_transfer_required` | 409 | ほかにメンバーのいる世帯の唯一のオーナーなので、アカウントを削除できない（先にオーナー権限を移す） |
          *     | `invitation_invalid` | 410 | 招待が期限切れ・取り消し済み・存在しない |
          *     | `rate_limited` | 429 | 短い時間にリクエストが多すぎる。`Retry-After` ヘッダーの秒数だけ待ってから送り直す |
          *     | `internal` | 500 | サーバーの障害 |
          * @enum {string}
          */
-        ErrorCode: "bad_request" | "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "last_owner" | "already_member" | "already_completed" | "stale_cycle" | "undo_expired" | "already_responded" | "suggestion_expired" | "owner_transfer_required" | "invitation_invalid" | "rate_limited" | "internal";
+        ErrorCode: "bad_request" | "validation_failed" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "last_owner" | "already_member" | "already_completed" | "stale_cycle" | "undo_expired" | "already_responded" | "suggestion_expired" | "not_acceptable" | "owner_transfer_required" | "invitation_invalid" | "rate_limited" | "internal";
         /**
          * @description すべてのエラーレスポンスの共通の形。
          *     エラーの種類によっては、衝突の内容（誰がいつ完了したか、など）の項目が追加される。
