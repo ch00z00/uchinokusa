@@ -319,3 +319,105 @@ func TestWeatherAdvice_FakeHotCity(t *testing.T) {
 		t.Fatalf("back to the mild city: weather = %+v, householdAdvice = %+v", got.Weather, got.HouseholdAdvice)
 	}
 }
+
+// 屋外の寒さの助言（weather-advice タスク 8.3）を、本番と同じプロバイダと規則で、実際の DB に通して確かめる。
+// 種類の「冬は室内で管理する」と世帯の半球が、植物の情報（Subject）として読まれることも確かめる。
+func TestWeatherAdvice_ColdWithDatabase(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool := pgtest.New(t)
+	seedSpecies(t, pool)
+	registry, err := advisor.NewRegistry(advisor.Weather{Rules: advisor.DefaultWeatherRules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	authz := app.NewAuthorizer(postgres.NewMembershipRepository(pool))
+	alice := createUser(t, pool, "uid-alice")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func(sql string, args ...any) uuid.UUID {
+		t.Helper()
+		var v uuid.UUID
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	h := id(`INSERT INTO households (name, region_prefecture, region_city, weather_status, weather_lat, weather_lon)
+		VALUES ('自宅', '東京都', '世田谷区', 'active', 35.7, 139.7) RETURNING id`)
+	addMember(t, pool, h, alice, domain.RoleOwner)
+	balcony := id(`INSERT INTO locations (household_id, name, is_indoor) VALUES ($1, 'ベランダ', false) RETURNING id`, h)
+	living := id(`INSERT INTO locations (household_id, name, is_indoor) VALUES ($1, 'リビング', true) RETURNING id`, h)
+	plant := func(name, slug string, loc uuid.UUID) {
+		t.Helper()
+		exec(`INSERT INTO plants (household_id, name, location_id, species_id)
+			VALUES ($1, $2, $3, (SELECT id FROM species WHERE slug = NULLIF($4, '')))`, h, name, loc, slug)
+	}
+	plant("モンステラ", "monstera-deliciosa", balcony) // 冬は室内で管理する種類
+	plant("パキラ", "pachira-glabra", balcony)       // 冬は室内で管理する種類
+	plant("シェフレラ", "schefflera", balcony)         // 冬でも戸外で冬越しできる種類には出さない
+	plant("名前だけの植物", "", balcony)                 // 植物マスタと紐づかない植物には出さない
+	plant("ポトス", "epipremnum-aureum", living)     // 室内の植物には出さない
+	forecast := func(on string, minC float64) {
+		t.Helper()
+		exec(`INSERT INTO weather_forecasts (grid_lat, grid_lon, forecast_date, provider, fetched_at, temp_max_c, temp_min_c)
+			VALUES (35.7, 139.7, $1::date, 'open-meteo', now(), 15, $2)`, on, minC)
+	}
+	// coldFor は、その日の朝に日次の評価をしたあとの、今日やること一覧の寒さの助言（理由と植物名）である。なければ nil
+	coldFor := func(at time.Time) (map[string]any, []string) {
+		t.Helper()
+		now := func() time.Time { return at }
+		app.NewSuggestionService(postgres.NewSuggestionRepository(pool), registry, authz, now, discardLogger).
+			EvaluateHousehold(ctx, h, advisor.TriggerDaily)
+		list, err := app.NewTodayService(postgres.NewTodayRepository(pool), authz, now).List(ctx, alice, h, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range list.HouseholdAdvice {
+			if a.Suggestion.GroupKey == "weather:cold_outdoor" {
+				var reason map[string]any
+				if err := json.Unmarshal(a.Suggestion.ReasonParams, &reason); err != nil {
+					t.Fatal(err)
+				}
+				names := []string{}
+				for _, p := range a.Plants {
+					names = append(names, p.Name)
+				}
+				return reason, names
+			}
+		}
+		return nil, nil
+	}
+	jst := time.FixedZone("JST", 9*60*60)
+
+	t.Run("秋に最低気温が10℃を下回れば、冬は室内で管理する屋外の植物をまとめて、室内に取り込む", func(t *testing.T) {
+		forecast("2026-11-20", 8)
+		reason, names := coldFor(time.Date(2026, 11, 20, 6, 0, 0, 0, jst))
+		if !slices.Equal(names, []string{"パキラ", "モンステラ"}) || reason["tempMin"] != 8.0 || reason["threshold"] != 10.0 {
+			t.Errorf("reason = %v, plants = %v", reason, names)
+		}
+	})
+	t.Run("最低気温が10℃なら出さない", func(t *testing.T) {
+		forecast("2026-11-21", 10)
+		if reason, names := coldFor(time.Date(2026, 11, 21, 6, 0, 0, 0, jst)); names != nil {
+			t.Errorf("reason = %v, plants = %v, want none", reason, names)
+		}
+	})
+	t.Run("冬の期間は、寒くても冬の警告に任せて出さない", func(t *testing.T) {
+		forecast("2026-12-20", 2)
+		if reason, names := coldFor(time.Date(2026, 12, 20, 6, 0, 0, 0, jst)); names != nil {
+			t.Errorf("reason = %v, plants = %v, want none", reason, names)
+		}
+	})
+	t.Run("南半球の世帯では、12月は冬ではないので出す", func(t *testing.T) {
+		exec(`UPDATE households SET hemisphere = 'south' WHERE id = $1`, h)
+		forecast("2026-12-21", 5)
+		if _, names := coldFor(time.Date(2026, 12, 21, 6, 0, 0, 0, jst)); !slices.Equal(names, []string{"パキラ", "モンステラ"}) {
+			t.Errorf("plants = %v", names)
+		}
+	})
+}

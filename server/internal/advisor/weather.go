@@ -11,7 +11,7 @@ const WeatherAdvisorID = "weather.v1"
 
 // Weather は、天気の助言のプロバイダである（weather-advice の WeatherAdvisor、要件4〜6）。
 // 世帯の地点の今日の予報と、植物の置き場所から、規則ごとに0か1件の提案を返す。しきい値は Rules から読み、
-// nil の規則は使わない（要件8-2）。いま使う規則は、出典のある暑さと風だけである（docs/decisions/0041）。
+// nil の規則は使わない（要件8-2）。いま使う規則は、出典のある寒さ（docs/decisions/0042）・暑さ・風（0041）だけである。
 type Weather struct {
 	Rules WeatherRules
 }
@@ -33,6 +33,13 @@ func (w Weather) Advise(_ context.Context, in Context) ([]Proposal, error) {
 	}
 	var out []Proposal
 	if !in.Location.IsIndoor {
+		// cold_outdoor：冬は室内で管理する種類で、冬の期間ではなく、最低気温がしきい値を下回る（出典の「50°F を下回ったら」。
+		// docs/decisions/0042）。冬の期間は、冬の警告が同じ行動を毎日示すので出さない（要件6-6）
+		if th, v := w.Rules.ColdOutdoorC, day.TempMinC; th != nil && v != nil && *v < th.Value && winterIndoor(in.Species) {
+			if _, _, winter := domain.WinterSeason(in.Today, in.Household.Hemisphere); !winter {
+				out = append(out, outdoorInfo(in, "cold_outdoor", map[string]any{"tempMin": *v, "threshold": th.Value}))
+			}
+		}
 		// heat_outdoor：最高気温がしきい値を超える（出典の「35℃を超える」。docs/decisions/0041）
 		if th, v := w.Rules.HeatC, day.TempMaxC; th != nil && v != nil && *v > th.Value {
 			out = append(out, outdoorInfo(in, "heat_outdoor", map[string]any{"tempMax": *v, "threshold": th.Value}))
@@ -59,4 +66,10 @@ func outdoorInfo(in Context, rule string, reason map[string]any) Proposal {
 		ValidUntil:   in.Today,
 		GroupKey:     "weather:" + rule,
 	}
+}
+
+// winterIndoor は、種類が、植物マスタで「冬は室内で管理する」と出典で確かめられているかを返す（要件6-5）。
+// 植物マスタと紐づかない植物・値が未設定の種類（寒さに強い種類など）は false である。
+func winterIndoor(s *domain.Species) bool {
+	return s != nil && s.WinterIndoor != nil && *s.WinterIndoor
 }

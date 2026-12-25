@@ -39,11 +39,11 @@ func fullRules() advisor.WeatherRules {
 		HumidityLowPc: map[domain.WaterTendency]*advisor.Threshold{
 			"": threshold(30, advisor.UnitPercent),
 		},
-		StrongSun:   threshold(6, advisor.UnitUVIndex),
-		ColdMarginC: threshold(2, advisor.UnitCelsius),
-		WindowColdC: threshold(5, advisor.UnitCelsius),
-		HeatC:       threshold(35, advisor.UnitCelsius),
-		WindMS:      threshold(15, advisor.UnitMS),
+		StrongSun:    threshold(6, advisor.UnitUVIndex),
+		ColdOutdoorC: threshold(10, advisor.UnitCelsius),
+		WindowColdC:  threshold(5, advisor.UnitCelsius),
+		HeatC:        threshold(35, advisor.UnitCelsius),
+		WindMS:       threshold(15, advisor.UnitMS),
 	}
 }
 
@@ -59,9 +59,9 @@ func TestWeatherRules_Validate_OK(t *testing.T) {
 			r.StrongSun = threshold(20, advisor.UnitMJPerM2)
 			return r
 		}},
-		{"余裕は0でもよい", func() advisor.WeatherRules {
+		{"寒さのしきい値は氷点下でもよい", func() advisor.WeatherRules {
 			r := fullRules()
-			r.ColdMarginC = threshold(0, advisor.UnitCelsius)
+			r.ColdOutdoorC = threshold(-1, advisor.UnitCelsius)
 			return r
 		}},
 		{"気温は氷点下でもよい", func() advisor.WeatherRules {
@@ -99,11 +99,11 @@ func TestWeatherRules_Validate_Errors(t *testing.T) {
 		{"2つめの出典の誤り", func(r *advisor.WeatherRules) {
 			r.HeatC.Sources = append(r.HeatC.Sources, advisor.Source{Title: "x", URL: "ftp://x", CheckedOn: civil.Date{Year: 2026, Month: 1, Day: 1}})
 		}, "heat_c: sources[1].url"},
-		{"読み取り方がない", func(r *advisor.WeatherRules) { r.ColdMarginC.Note = "" }, "cold_margin_c: note"},
+		{"読み取り方がない", func(r *advisor.WeatherRules) { r.ColdOutdoorC.Note = "" }, "cold_outdoor_c: note"},
 		{"雨の量の単位の誤り", func(r *advisor.WeatherRules) { r.RainSkipMM.Unit = advisor.UnitPercent }, "rain_skip_mm: unit"},
 		{"降水確率の単位の誤り", func(r *advisor.WeatherRules) { r.RainMaybeProbPc.Unit = advisor.UnitMM }, "rain_maybe_prob_pc: unit"},
 		{"日差しの単位の誤り", func(r *advisor.WeatherRules) { r.StrongSun.Unit = "lux" }, "strong_sun: unit"},
-		{"余裕の単位の誤り", func(r *advisor.WeatherRules) { r.ColdMarginC.Unit = advisor.UnitMS }, "cold_margin_c: unit"},
+		{"寒さの単位の誤り", func(r *advisor.WeatherRules) { r.ColdOutdoorC.Unit = advisor.UnitMS }, "cold_outdoor_c: unit"},
 		{"窓際の冷え込みの単位の誤り", func(r *advisor.WeatherRules) { r.WindowColdC.Unit = "°F" }, "window_cold_c: unit"},
 		{"暑さの単位の誤り", func(r *advisor.WeatherRules) { r.HeatC.Unit = "" }, "heat_c: unit"},
 		{"風の単位の誤り", func(r *advisor.WeatherRules) { r.WindMS.Unit = "km/h" }, "wind_ms: unit"},
@@ -114,7 +114,7 @@ func TestWeatherRules_Validate_Errors(t *testing.T) {
 		{"雨の量が負", func(r *advisor.WeatherRules) { r.RainSkipMM.Value = -0.1 }, "rain_skip_mm: value"},
 		{"風速が負", func(r *advisor.WeatherRules) { r.WindMS.Value = -1 }, "wind_ms: value"},
 		{"UV 指数が負", func(r *advisor.WeatherRules) { r.StrongSun.Value = -1 }, "strong_sun: value"},
-		{"余裕が負", func(r *advisor.WeatherRules) { r.ColdMarginC.Value = -1 }, "cold_margin_c: value"},
+		{"寒さのしきい値が低すぎる", func(r *advisor.WeatherRules) { r.ColdOutdoorC.Value = -51 }, "cold_outdoor_c: value"},
 		{"気温が高すぎる", func(r *advisor.WeatherRules) { r.HeatC.Value = 61 }, "heat_c: value"},
 		{"気温が低すぎる", func(r *advisor.WeatherRules) { r.WindowColdC.Value = -51 }, "window_cold_c: value"},
 		{"値が NaN", func(r *advisor.WeatherRules) { r.HeatC.Value = math.NaN() }, "heat_c: value"},
@@ -154,7 +154,7 @@ func TestWeatherRules_Validate_ReportsAllErrors(t *testing.T) {
 	}
 }
 
-// 本番の値は、docs/decisions/0041 で決めたものだけである。出典のない規則は nil のままにする（要件8-2）。
+// 本番の値は、docs/decisions/0041・0042 で決めたものだけである。出典のない規則は nil のままにする（要件8-2）。
 func TestDefaultWeatherRules(t *testing.T) {
 	r := advisor.DefaultWeatherRules
 	if err := r.Validate(); err != nil {
@@ -172,6 +172,13 @@ func TestDefaultWeatherRules(t *testing.T) {
 	if r.WindMS.Value != 15 || r.WindMS.Unit != advisor.UnitMS {
 		t.Errorf("WindMS = %v %s, want 15 m/s", r.WindMS.Value, r.WindMS.Unit)
 	}
+	// 寒さは docs/decisions/0042 で決めた「最低気温が 50°F（10℃）を下回ったら」。出典は本文で確かめた2つの大学の情報
+	if th := r.ColdOutdoorC; th == nil {
+		t.Error("ColdOutdoorC is nil, want the value decided in docs/decisions/0042")
+	} else if th.Value != 10 || th.Unit != advisor.UnitCelsius || len(th.Sources) != 2 ||
+		th.Sources[0].CheckedOn != (civil.Date{Year: 2026, Month: 12, Day: 22}) {
+		t.Errorf("ColdOutdoorC = %+v, want 10 ℃ with the two sources checked on 2026-12-22", th)
+	}
 
 	unsourced := map[string]bool{
 		"RainSkipMM":      r.RainSkipMM != nil,
@@ -179,7 +186,6 @@ func TestDefaultWeatherRules(t *testing.T) {
 		"HumidityHighPc":  len(r.HumidityHighPc) > 0,
 		"HumidityLowPc":   len(r.HumidityLowPc) > 0,
 		"StrongSun":       r.StrongSun != nil,
-		"ColdMarginC":     r.ColdMarginC != nil,
 		"WindowColdC":     r.WindowColdC != nil,
 	}
 	for name, set := range unsourced {

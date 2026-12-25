@@ -46,7 +46,7 @@ type WeatherRules struct {
 	HumidityHighPc  map[domain.WaterTendency]*Threshold // 土が乾きにくいとする湿度（"" は傾向によらない値）
 	HumidityLowPc   map[domain.WaterTendency]*Threshold // 土が乾きやすいとする湿度（"" は傾向によらない値）
 	StrongSun       *Threshold                          // 葉焼けに注意する日差しの強さ（UV 指数または日射量）
-	ColdMarginC     *Threshold                          // 種類の最低温度に近づいたとみなす余裕
+	ColdOutdoorC    *Threshold                          // 屋外の植物を室内に取り込む最低気温（これを下回ったら。0042）
 	WindowColdC     *Threshold                          // 窓際が冷え込むとする外の最低気温
 	HeatC           *Threshold                          // 屋外で暑さに注意する最高気温（これを超えたら）
 	WindMS          *Threshold                          // 屋外で風に注意する最大の風速（平均風速。これ以上なら）
@@ -55,8 +55,11 @@ type WeatherRules struct {
 // weatherRulesCheckedOn は、docs/decisions/0041 の出典を確かめた日である。
 var weatherRulesCheckedOn = civil.Date{Year: 2026, Month: 12, Day: 17}
 
-// DefaultWeatherRules は、出典を調べて決めた値である（docs/decisions/0041）。
-// 数値の出典が見つかったのは暑さと風だけで、ほかの規則は nil のまま出さない。値を足すときは、判断の記録を新しく足す。
+// coldRuleCheckedOn は、docs/decisions/0042 の寒さの出典を、ページの本文で確かめた日である。
+var coldRuleCheckedOn = civil.Date{Year: 2026, Month: 12, Day: 22}
+
+// DefaultWeatherRules は、出典を調べて決めた値である（docs/decisions/0041・0042）。
+// 数値の出典が見つかったのは屋外の寒さ・暑さ・風だけで、ほかの規則は nil のまま出さない。値を足すときは、判断の記録を新しく足す。
 var DefaultWeatherRules = WeatherRules{
 	HeatC: &Threshold{
 		Value: 35,
@@ -67,6 +70,19 @@ var DefaultWeatherRules = WeatherRules{
 		},
 		Note: "「気温が35℃を超えるような日が続くと…トラブルが起こりやすく」（サントリー）の 35℃。「超える」なので、最高気温が 35℃ を超えたら出す。" +
 			"行動は「鉢栽培の場合は日かげに移動する」（サカタのタネ）。検索結果の要約の引用で、ページでは確かめていない",
+	},
+	ColdOutdoorC: &Threshold{
+		Value: 10,
+		Unit:  UnitCelsius,
+		Sources: []Source{
+			{Title: "Iowa State University Extension and Outreach「How and when do I bring my houseplants back indoors for the winter?」",
+				URL: "https://yardandgarden.extension.iastate.edu/faq/how-and-when-do-i-bring-my-houseplants-back-indoors-winter", CheckedOn: coldRuleCheckedOn},
+			{Title: "University of Illinois Extension「Take your houseplants on a summer vacation to the patio」",
+				URL: "https://extension.illinois.edu/blogs/flowers-fruits-and-frass/2025-05-30-take-your-houseplants-summer-vacationto-patio", CheckedOn: coldRuleCheckedOn},
+		},
+		Note: "「Houseplants should be moved back indoors once nighttime temperatures drop below 50°F.」（Illinois）と" +
+			"「When nighttime temperatures start to dip consistently to around 50°F, it's time to bring plants back indoors.」（Iowa State）の 50°F（10.0℃）。" +
+			"「下回ったら」なので、今日の最低気温が 10℃ 未満なら出す。観葉植物についての文なので、冬は室内で管理する種類だけに出す。ページの本文で確かめた",
 	},
 	WindMS: &Threshold{
 		Value: 15,
@@ -104,7 +120,7 @@ func (r WeatherRules) Validate() error {
 		{"rain_skip_mm", r.RainSkipMM, []string{UnitMM}, nonNegative},
 		{"rain_maybe_prob_pc", r.RainMaybeProbPc, []string{UnitPercent}, percentRange},
 		{"strong_sun", r.StrongSun, []string{UnitUVIndex, UnitMJPerM2}, nonNegative},
-		{"cold_margin_c", r.ColdMarginC, []string{UnitCelsius}, nonNegative},
+		{"cold_outdoor_c", r.ColdOutdoorC, []string{UnitCelsius}, airTempRange},
 		{"window_cold_c", r.WindowColdC, []string{UnitCelsius}, airTempRange},
 		{"heat_c", r.HeatC, []string{UnitCelsius}, airTempRange},
 		{"wind_ms", r.WindMS, []string{UnitMS}, nonNegative},

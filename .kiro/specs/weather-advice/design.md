@@ -457,7 +457,7 @@ type WeatherAdvice interface {
 - **きっかけ**：`daily`、`weather_updated`（新設）
 - **入力**：`Context.Subject` の世帯の位置、`Forecast`（今日・明日）、植物マスタ、置き場所、タスク
 - **出力**：規則ごとに0か1件の提案。有効期間は今日だけ。理由のパラメーターに、もとにした予報の値と、しきい値を入れる（要件8-4）。
-- **実装**（タスク 4.4、`advisor.Weather{Rules}`、ID は定数 `advisor.WeatherAdvisorID`）：今日の予報（`Forecast.Day(Context.Today)`）だけを見る。文言のキーは、本文が `weather.{規則のID}`（パラメーター `plantName`）、理由が `weather.{規則のID}.reason`。理由のパラメーターは、`heat_outdoor` が `tempMax`・`threshold`（℃）、`wind_outdoor` が `windMax`・`threshold`（m/s）。数値は予報の値のまま（DB で 0.1 に丸めた値）で、表示の丸めはアプリが行う
+- **実装**（タスク 4.4、`advisor.Weather{Rules}`、ID は定数 `advisor.WeatherAdvisorID`）：今日の予報（`Forecast.Day(Context.Today)`）だけを見る。文言のキーは、本文が `weather.{規則のID}`（パラメーターなし。タスク 8.2 でまとめた助言にしたので `plantName` を外し、対象の植物は一覧で示す）、理由が `weather.{規則のID}.reason`。理由のパラメーターは、`cold_outdoor` が `tempMin`・`threshold`（℃、タスク 8.3）、`heat_outdoor` が `tempMax`・`threshold`（℃）、`wind_outdoor` が `windMax`・`threshold`（m/s）。数値は予報の値のまま（DB で 0.1 に丸めた値）で、表示の丸めはアプリが行う
 - **登録**（タスク 4.5）：`cmd/uchinokusa/main.go` の `newAdvisors()` で、`advisor.Weather{Rules: advisor.DefaultWeatherRules}` を登録する（規則は起動時に `Validate` 済み）。プッシュ通知は送らない（要件7-9。提案の保存は通知の送信待ちに積まない）
 
 | 規則のID | 対象 | 条件（しきい値は WeatherRules） | 種類・行動 | 対象のタスク |
@@ -473,7 +473,7 @@ type WeatherAdvice interface {
 | `heat_outdoor` | 屋外 | 最高気温 > 暑さのしきい値 | do・info（日陰に移す・水切れに注意） | なし |
 | `wind_outdoor` | 屋外 | 最大の風速（平均風速） ≥ 風のしきい値 | do・info（風の当たらない場所へ） | なし |
 
-- **今使う規則**（タスク 3.1 の結果。`docs/decisions/0041`）：数値の出典が見つかったのは、`heat_outdoor`（35℃）と `wind_outdoor`（15 m/s）だけである。ほかの8つの規則は、しきい値を nil にして出さない。出典が見つかったら、判断の記録を足して値を入れる
+- **今使う規則**（タスク 3.1 の結果。`docs/decisions/0041`。タスク 8.3 で `cold_outdoor` を足した。`docs/decisions/0042`）：数値の出典が見つかったのは、`cold_outdoor`（最低気温 < 10℃）、`heat_outdoor`（35℃）と `wind_outdoor`（15 m/s）だけである。ほかの7つの規則は、しきい値を nil にして出さない。出典が見つかったら、判断の記録を足して値を入れる
 - **寒さの規則を足す**（2026-12-22、ユーザーと決めた。`docs/decisions/0042`）：`cold_outdoor` を「今日の最低気温 < 10℃」で作る（タスク 8.3）。出典（米国の大学の園芸の情報）は観葉植物についての文なので、植物マスタで「冬は室内で管理する」と確かめた種類だけに出す。種類が未設定・植物マスタにない・寒さに強い種類（シェフレラなど）には出さない。冬の期間（12〜2月）は、冬の警告（WinterAdvisor）が同じ行動を毎日示すので出さない。明日の予報は見ない（出典の文は「夜の気温が下がったら」で、今日やることへの助言は今日だけ有効なため）
 - **値のない規則は作らない**（2026-12-19、ユーザーと決めた）：値のない規則は本番で動かず、出典の書き方（「土や様子を見て判断する」）によっては規則の形も変わるため、出典が見つかるまで作らない。タスク 4.2（水やり）・4.3（日差し）と、4.4 の寒さの2つの規則（`cold_outdoor`・`cold_window`）は保留にする（`cold_outdoor` は 2026-12-22 に出典が見つかり、タスク 8.3 で作る。`cold_window` は保留のまま）。表と WeatherRules の項目は、出典が見つかったときのために残す
 - **暑さは「>」**：出典の「35℃を超える」に合わせ、ほかの規則（「≥」）と違って、しきい値ちょうどでは出さない
@@ -492,6 +492,7 @@ type WeatherAdvice interface {
   - 文言のキーは `winter.winter_indoor`、理由は `winter.winter_indoor.reason`（パラメーター `seasonStart`・`seasonEnd`、月の数字）。植物名は文言に入れず、アプリが対象の植物の一覧で示す
 - **冬の期間**（`domain.WinterSeason(today, hemisphere) (start, end civil.Date, ok bool)`）：北半球は12月1日〜2月末日（気象庁「時に関する用語」の「冬：12月から２月までの期間。」）、南半球は6月1日〜8月31日（北半球の定義を半年ずらしたもので、出典の値ではなく暦の読み替え）。世帯の半球は MVP の `Hemisphere` を使う
 - **冬の期間の寒さの規則**：WeatherAdvisor の `cold_outdoor` は、冬の期間は出さない（要件6-6）
+- **タスク 8.3 の作り**（2026-12-25）：`domain.WinterSeason` は MVP の `SeasonOf`（北半球は12〜2月、南半球は6〜8月が冬）で冬かを決め、冬の最初と最後の日を返す（2月の末日は3月1日の前の日として、うるう年を暦に任せる。半球が未設定なら北半球）。`cold_outdoor` は、屋外・種類の `WinterIndoor` が true（nil と false は出さない）・今日の最低気温 < `ColdOutdoorC`・冬の期間ではない、のすべてで出す。まとめの鍵は `weather:cold_outdoor`。同じ日に暑さ・風と並ぶときは、設計の表の順（寒さ・暑さ・風）に返す。WeatherRules の `ColdMarginC`（使っていなかった余裕）は `ColdOutdoorC`（気温の範囲で検証）に置き換えた
 
 #### まとめた助言（`internal/app/suggestion.go`、2026-12-23 追加、要件11-1・11-3）
 - **対象**：タスクに結びつかない屋外の規則（`heat_outdoor`・`wind_outdoor`・`cold_outdoor`・`winter_indoor`）。プロバイダは、これまでどおり植物ごとに提案を返し、提案に**まとめの鍵**（`GroupKey`、例 `weather:heat_outdoor`・`winter:winter_indoor`）をつける。鍵のない提案（植え替え、タスクへの助言）は、これまでどおり植物ごとに保存する
