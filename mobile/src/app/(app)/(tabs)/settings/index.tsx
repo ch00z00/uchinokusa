@@ -56,6 +56,7 @@ export default function SettingsScreen() {
         <ProfileSummary
           displayName={me.data.displayName}
           detail={provider ? t(`settings.provider.${provider}`) : undefined}
+          onPress={() => router.push('/settings/profile')}
         />
       )}
       {/* 世帯の管理（HH-01）。参加中のすべての世帯は、その先の画面で開閉できるカードで並べる（19.4） */}

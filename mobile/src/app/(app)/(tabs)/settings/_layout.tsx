@@ -18,6 +18,8 @@ export default function SettingsLayout() {
       <Stack.Screen name="account-delete" options={{ title: t('account.delete.title') }} />
       <Stack.Screen name="help" options={{ title: t('help.title') }} />
       <Stack.Screen name="credits" options={{ title: t('credits.title') }} />
+      {/* SET-02 プロフィールの編集（設定のトップのプロフィールのまとめから開く） */}
+      <Stack.Screen name="profile" options={{ title: t('profile.edit.title'), presentation: 'modal' }} />
       {/* INV-01 で作り、同じモーダルのまま INV-02 に切り替える */}
       <Stack.Screen
         name="household/invitations/new"
