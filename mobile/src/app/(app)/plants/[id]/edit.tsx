@@ -5,6 +5,7 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
+import { Divider } from '@/components/Divider';
 import { useToast } from '@/components/Toast';
 import { InfoNote } from '@/components/InfoNote';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
@@ -118,6 +119,9 @@ function EditPlant({ householdId, plant }: { householdId: string; plant: Plant }
           }
         />
       </View>
+
+      {/* フォームと下の操作は別物だと示すため、間に線を引く（2026-12-25 にユーザーが指示） */}
+      <Divider style={{ marginHorizontal: theme.space.lg }} />
 
       {/* フォームの下の操作も、フォームと同じ角丸のボタンにする（2026-12-22 にユーザーが指示。それまでは端から端までの行） */}
       <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>

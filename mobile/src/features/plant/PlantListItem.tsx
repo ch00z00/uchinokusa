@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { CareKindIcon } from '@/components/CareKindIcon';
+import { IconCircle } from '@/components/IconCircle';
 import { normalizeCareKind, type CareKind } from '@/features/task/careTask';
 import { taskTitle } from '@/features/task/taskText';
 import { formatDate, formatDay } from '@/lib/formatDate';
@@ -137,17 +138,9 @@ export function PlantListItem({ plant, locationName, archived }: Props) {
       ]}
     >
       <View style={styles.row}>
-        {/* 植物のアイコン（写真がない MVP の代わり）。icon/xl + space/lg（56pt。2026-12-24 にユーザーが「もう少し大きく」と指示） */}
-        <Circle size={theme.size.icon.xl + theme.space.lg} background={theme.color.bg.subtle}>
-          <SymbolView
-            name={{ ios: 'leaf', android: 'potted_plant' }}
-            size={theme.size.icon.lg}
-            tintColor={theme.color.text.secondary}
-            style={{ width: theme.size.icon.lg, height: theme.size.icon.lg }}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        </Circle>
+        {/* 植物のアイコン（写真がない MVP の代わり）。植物の詳細と同じ IconCircle の lg（accent/subtle の円・56pt）。
+            大きさは 2026-12-24、色をそろえたのは 2026-12-25 にユーザーが指示 */}
+        <IconCircle symbol={{ ios: 'leaf', android: 'potted_plant' }} size="lg" />
       </View>
       <View style={[styles.grow, { gap: theme.space.xs }]}>
         <AppText variant="headline" numberOfLines={1}>
