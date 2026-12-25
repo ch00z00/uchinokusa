@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ch00z00/uchinokusa/server/internal/advisor"
 	"github.com/ch00z00/uchinokusa/server/internal/domain"
 )
 
@@ -34,10 +35,11 @@ type LocationInput struct {
 type LocationService struct {
 	locations LocationRepository
 	authz     *Authorizer
+	advice    AdviceEvaluator
 }
 
-func NewLocationService(locations LocationRepository, authz *Authorizer) *LocationService {
-	return &LocationService{locations: locations, authz: authz}
+func NewLocationService(locations LocationRepository, authz *Authorizer, advice AdviceEvaluator) *LocationService {
+	return &LocationService{locations: locations, authz: authz, advice: advice}
 }
 
 // List は、世帯の置き場所を返す。閲覧者も見られる。
@@ -66,6 +68,8 @@ func (s *LocationService) Create(ctx context.Context, userID, householdID uuid.U
 
 // Update は、置き場所を変更する。編集者以上ができる（要件7-3）。
 // 植物は置き場所を ID で参照しているので、変更はそのまま紐づくすべての植物に反映される。
+// 室内・屋外を送ったら、世帯の天気の助言と冬の警告を作り直す（weather-advice 要件11-5）。
+// 前と同じ値でも作り直しの結果は変わらないので、前の値とは比べない。
 func (s *LocationService) Update(ctx context.Context, userID, locationID uuid.UUID, in LocationInput) (domain.Location, error) {
 	householdID, err := s.authorize(ctx, userID, locationID)
 	if err != nil {
@@ -75,17 +79,29 @@ func (s *LocationService) Update(ctx context.Context, userID, locationID uuid.UU
 	if err != nil {
 		return domain.Location{}, err
 	}
-	return s.locations.Update(ctx, householdID, locationID, p)
+	loc, err := s.locations.Update(ctx, householdID, locationID, p)
+	if err != nil {
+		return domain.Location{}, err
+	}
+	if p.IsIndoor != nil {
+		s.advice.EvaluateHousehold(ctx, householdID, advisor.TriggerPlacementChanged)
+	}
+	return loc, nil
 }
 
 // Delete は、置き場所を削除し、紐づく植物を「置き場所未設定」にする。編集者以上ができる（要件7-4）。
 // 紐づく植物の数の確認は、アプリが一覧の plantCount で行ってから呼ぶ。
+// 植物の置き場所が変わるので、世帯の天気の助言と冬の警告を作り直す（weather-advice 要件11-5）。
 func (s *LocationService) Delete(ctx context.Context, userID, locationID uuid.UUID) error {
 	householdID, err := s.authorize(ctx, userID, locationID)
 	if err != nil {
 		return err
 	}
-	return s.locations.Delete(ctx, householdID, locationID)
+	if err := s.locations.Delete(ctx, householdID, locationID); err != nil {
+		return err
+	}
+	s.advice.EvaluateHousehold(ctx, householdID, advisor.TriggerPlacementChanged)
+	return nil
 }
 
 // authorize は、置き場所の ID から世帯を探し、ユーザーがその世帯で置き場所を変更できることを確かめる。

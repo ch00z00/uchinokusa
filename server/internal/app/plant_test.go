@@ -21,6 +21,7 @@ type fakePlants struct {
 	patched  []domain.PlantPatch
 	deleted  []uuid.UUID
 	archived []bool
+	writeErr error // あれば、Update・Delete・SetArchived が返す（保存先の障害）
 }
 
 func (f *fakePlants) List(_ context.Context, householdID uuid.UUID, filter domain.PlantFilter) ([]domain.Plant, error) {
@@ -63,10 +64,16 @@ func (f *fakePlants) Get(_ context.Context, householdID, id uuid.UUID) (domain.P
 
 func (f *fakePlants) Update(_ context.Context, householdID, id uuid.UUID, p domain.PlantPatch) (domain.Plant, error) {
 	f.patched = append(f.patched, p)
+	if f.writeErr != nil {
+		return domain.Plant{}, f.writeErr
+	}
 	return f.find(householdID, id)
 }
 
 func (f *fakePlants) Delete(_ context.Context, householdID, id uuid.UUID) error {
+	if f.writeErr != nil {
+		return f.writeErr
+	}
 	if _, err := f.find(householdID, id); err != nil {
 		return err
 	}
@@ -76,6 +83,9 @@ func (f *fakePlants) Delete(_ context.Context, householdID, id uuid.UUID) error 
 }
 
 func (f *fakePlants) SetArchived(_ context.Context, householdID, id uuid.UUID, archived bool) (domain.Plant, error) {
+	if f.writeErr != nil {
+		return domain.Plant{}, f.writeErr
+	}
 	p, err := f.find(householdID, id)
 	if err != nil {
 		return domain.Plant{}, err

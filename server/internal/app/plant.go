@@ -67,6 +67,7 @@ func (s *PlantService) List(ctx context.Context, userID, householdID uuid.UUID, 
 
 // Create は、植物を登録する。編集者以上ができ、株数に上限はない（要件5-1〜5-3）。
 // 登録したあとに、提案を評価する（購入日があれば、植え替えの提案ができる。要件17-1）。
+// 置き場所つきなら、世帯の天気の助言と冬の警告も作り直す（weather-advice 要件11-5）。
 // 作った提案は返さない。アプリは、提案の一覧を取り直して表示する。
 func (s *PlantService) Create(ctx context.Context, userID, householdID uuid.UUID, in domain.PlantInput) (domain.Plant, error) {
 	if _, err := s.authz.Require(ctx, userID, householdID, domain.ActionPlantWrite); err != nil {
@@ -81,6 +82,9 @@ func (s *PlantService) Create(ctx context.Context, userID, householdID uuid.UUID
 		return domain.Plant{}, err
 	}
 	s.advice.Evaluate(ctx, AdviceEvent{Trigger: advisor.TriggerPlantCreated, PlantID: plant.ID})
+	if p.LocationID != uuid.Nil {
+		s.placementChanged(ctx, householdID)
+	}
 	return plant, nil
 }
 
@@ -94,6 +98,8 @@ func (s *PlantService) Get(ctx context.Context, userID, plantID uuid.UUID) (doma
 }
 
 // Update は、植物の情報を変更する。編集者以上ができる（要件5-6）。
+// 置き場所か種類を送ったら、世帯の天気の助言と冬の警告を作り直す（weather-advice 要件11-5）。
+// 前と同じ値でも作り直しの結果は変わらないので、前の値とは比べない。
 func (s *PlantService) Update(ctx context.Context, userID, plantID uuid.UUID, in domain.PlantInput) (domain.Plant, error) {
 	householdID, err := s.authorize(ctx, userID, plantID, domain.ActionPlantWrite)
 	if err != nil {
@@ -103,17 +109,29 @@ func (s *PlantService) Update(ctx context.Context, userID, plantID uuid.UUID, in
 	if err != nil {
 		return domain.Plant{}, err
 	}
-	return s.plants.Update(ctx, householdID, plantID, p)
+	plant, err := s.plants.Update(ctx, householdID, plantID, p)
+	if err != nil {
+		return domain.Plant{}, err
+	}
+	if p.LocationID != nil || p.Species != nil {
+		s.placementChanged(ctx, householdID)
+	}
+	return plant, nil
 }
 
 // Delete は、植物を、タスク・記録・メモとともに削除する。編集者以上ができる（要件5-7）。
 // 関連データも消えることの確認は、アプリが行ってから呼ぶ。
+// 消した植物がまとめた助言のただ1つの対象だったときに助言を残さないよう、世帯の天気の助言と冬の警告を作り直す。
 func (s *PlantService) Delete(ctx context.Context, userID, plantID uuid.UUID) error {
 	householdID, err := s.authorize(ctx, userID, plantID, domain.ActionPlantWrite)
 	if err != nil {
 		return err
 	}
-	return s.plants.Delete(ctx, householdID, plantID)
+	if err := s.plants.Delete(ctx, householdID, plantID); err != nil {
+		return err
+	}
+	s.placementChanged(ctx, householdID)
+	return nil
 }
 
 // Archive は、植物を「枯れた・手放した」としてアーカイブする。編集者以上ができる（要件5-8）。
@@ -127,12 +145,24 @@ func (s *PlantService) Unarchive(ctx context.Context, userID, plantID uuid.UUID)
 	return s.setArchived(ctx, userID, plantID, false)
 }
 
+// setArchived は、アーカイブを変え、世帯の天気の助言と冬の警告を作り直す（アーカイブした植物は対象から外れる。weather-advice 要件11-5）。
 func (s *PlantService) setArchived(ctx context.Context, userID, plantID uuid.UUID, archived bool) (domain.Plant, error) {
 	householdID, err := s.authorize(ctx, userID, plantID, domain.ActionPlantWrite)
 	if err != nil {
 		return domain.Plant{}, err
 	}
-	return s.plants.SetArchived(ctx, householdID, plantID, archived)
+	plant, err := s.plants.SetArchived(ctx, householdID, plantID, archived)
+	if err != nil {
+		return domain.Plant{}, err
+	}
+	s.placementChanged(ctx, householdID)
+	return plant, nil
+}
+
+// placementChanged は、世帯の植物の置き場所が変わったので、世帯をまとめて評価する。
+// 評価の失敗は記録だけするので、保存の応答は失敗にしない。
+func (s *PlantService) placementChanged(ctx context.Context, householdID uuid.UUID) {
+	s.advice.EvaluateHousehold(ctx, householdID, advisor.TriggerPlacementChanged)
 }
 
 // authorize は、植物の ID から世帯を探し、ユーザーがその世帯で action を行えることを確かめる。

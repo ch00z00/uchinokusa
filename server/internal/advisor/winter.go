@@ -15,8 +15,8 @@ type Winter struct{}
 
 func (Winter) ID() string { return WinterAdvisorID }
 
-// Triggers は、日次である（置き場所の変化はタスク 8.6 で足す）。
-func (Winter) Triggers() []Trigger { return []Trigger{TriggerDaily} }
+// Triggers は、日次と、置き場所の変化である。予報によらないので、予報の更新では呼ばない。
+func (Winter) Triggers() []Trigger { return []Trigger{TriggerDaily, TriggerPlacementChanged} }
 
 // Advise は、冬の期間に、屋外の、冬は室内で管理する種類の植物へ、天気によらず毎日、警告を返す（要件10-1・10-3）。
 // 規則ごとに世帯に1件にまとめるので（要件10-5・11-1）、まとめの鍵を winter:winter_indoor にし、植物名は文言に入れない。

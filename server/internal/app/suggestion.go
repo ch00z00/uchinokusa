@@ -54,9 +54,12 @@ type SuggestionRepository interface {
 }
 
 // AdviceEvaluator は、出来事をきっかけに提案を評価する（実装は SuggestionService）。
-// 植物・タスクのサービスが、変更のあとに呼ぶ。エラーを返さないので、元の操作の結果は変わらない。
+// 植物・タスク・置き場所のサービスが、変更のあとに呼ぶ。エラーを返さないので、元の操作の結果は変わらない。
 type AdviceEvaluator interface {
+	// Evaluate は、1つの植物を評価する。
 	Evaluate(ctx context.Context, ev AdviceEvent) []domain.Suggestion
+	// EvaluateHousehold は、世帯のすべての植物を評価し、まとめた助言を作り直す。
+	EvaluateHousehold(ctx context.Context, householdID uuid.UUID, trigger advisor.Trigger)
 }
 
 // AdviceEvent は、提案を作るきっかけの出来事である。
@@ -244,14 +247,14 @@ func (s *SuggestionService) RetractWeatherAdvice(ctx context.Context, householdI
 
 // retract は、プロバイダが今回返さなかった前の提案を撤回する。撤回の範囲は、きっかけで決まる。
 //   - タスクへの評価（TaskID がある）：そのタスクへの未回答の提案
-//   - 日次・天気の更新：その植物への、今日に始まる未回答の提案（天気の助言は今日だけ有効なので、予報が変わって
-//     出さなくなった今日の助言を残さない。weather-advice の判断3）
+//   - 日次・天気の更新・置き場所の変化：その植物への、今日に始まる未回答の提案（天気の助言は今日だけ有効なので、予報や置き場所が
+//     変わって出さなくなった今日の助言を残さない。weather-advice の判断3・要件11-5）
 func (s *SuggestionService) retract(ctx context.Context, providerID string, in advisor.Context, keep []string) {
 	var err error
 	switch {
 	case in.TaskID != uuid.Nil:
 		err = s.repo.Retract(ctx, in.Household.ID, providerID, in.TaskID, keep)
-	case in.Trigger == advisor.TriggerDaily || in.Trigger == advisor.TriggerWeatherUpdated:
+	case in.Trigger == advisor.TriggerDaily || in.Trigger == advisor.TriggerWeatherUpdated || in.Trigger == advisor.TriggerPlacementChanged:
 		err = s.repo.RetractForPlant(ctx, in.Household.ID, providerID, in.Plant.ID, in.Today, keep)
 	default:
 		return

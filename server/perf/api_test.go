@@ -5,7 +5,9 @@ package perf_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -243,5 +245,64 @@ func TestAPI_ResponseTime(t *testing.T) {
 				t.Errorf("p95 = %v, want <= %v", p95, apiTarget)
 			}
 		})
+	}
+}
+
+// placementTarget は、植物の置き場所の変更の p95 の目標である。置き場所を変えると、応答の前に世帯の植物をすべて評価して、
+// 天気の助言と冬の警告を作り直す（weather-advice タスク 8.6、要件11-5）。
+const placementTarget = 1000 * time.Millisecond
+
+// 植物200株の世帯で、植物の置き場所を室内と屋外のあいだで変える時間を測る（weather-advice タスク 8.6）。
+// 変えるたびに、世帯の200株の評価と、まとめた暑さの助言の対象の入れ替えが起きる。
+func TestAPI_PlacementChangeTime(t *testing.T) {
+	s := newServer(t)
+	owner, household, plants := bigHousehold(t, s)
+	addWeather(t, s, household)
+	var indoor, outdoor uuid.UUID
+	if err := s.pool.QueryRow(t.Context(), `SELECT
+		(SELECT id FROM locations WHERE household_id = $1 AND is_indoor ORDER BY id LIMIT 1),
+		(SELECT id FROM locations WHERE household_id = $1 AND NOT is_indoor ORDER BY id LIMIT 1)`, household).Scan(&indoor, &outdoor); err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	// patch は、i 番目の植物を、i が偶数なら屋外に、奇数なら室内に移す
+	patch := func(i int) time.Duration {
+		t.Helper()
+		loc := indoor
+		if i%2 == 0 {
+			loc = outdoor
+		}
+		body := strings.NewReader(fmt.Sprintf(`{"locationId":%q}`, loc))
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPatch, fmt.Sprintf("%s/v1/plants/%s", s.url, plants[i%len(plants)]), body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+owner)
+		req.Header.Set("Content-Type", "application/json")
+		start := time.Now()
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, res.Body)
+		_ = res.Body.Close()
+		d := time.Since(start)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("PATCH: status = %d", res.StatusCode)
+		}
+		return d
+	}
+	for i := range warmups {
+		patch(i)
+	}
+	const n = 30 // 1回が重いので、ほかの測定より少なくする
+	d := make([]time.Duration, 0, n)
+	for i := range n {
+		d = append(d, patch(warmups+i))
+	}
+	p50, p95, maxD := stats(d)
+	t.Logf("%d 回：p50 %v・p95 %v・最大 %v（目標 p95 %v 以内）", n, p50, p95, maxD, placementTarget)
+	if p95 > placementTarget {
+		t.Errorf("p95 = %v, want <= %v", p95, placementTarget)
 	}
 }

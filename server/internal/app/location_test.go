@@ -13,9 +13,10 @@ import (
 
 // fakeLocations は、app.LocationRepository の偽物である。置き場所をメモリに持ち、呼ばれた操作を記録する。
 type fakeLocations struct {
-	byID    map[uuid.UUID]domain.Location
-	patched []domain.LocationPatch
-	deleted []uuid.UUID
+	byID     map[uuid.UUID]domain.Location
+	patched  []domain.LocationPatch
+	deleted  []uuid.UUID
+	writeErr error // あれば、Update・Delete が返す（保存先の障害）
 }
 
 func (f *fakeLocations) List(_ context.Context, householdID uuid.UUID) ([]domain.Location, error) {
@@ -48,10 +49,16 @@ func (f *fakeLocations) Update(_ context.Context, householdID, id uuid.UUID, p d
 		return domain.Location{}, domain.ErrNotFound
 	}
 	f.patched = append(f.patched, p)
+	if f.writeErr != nil {
+		return domain.Location{}, f.writeErr
+	}
 	return l, nil
 }
 
 func (f *fakeLocations) Delete(_ context.Context, householdID, id uuid.UUID) error {
+	if f.writeErr != nil {
+		return f.writeErr
+	}
 	l, ok := f.byID[id]
 	if !ok || l.HouseholdID != householdID {
 		return domain.ErrNotFound
@@ -66,6 +73,7 @@ type locationFixture struct {
 	householdFixture
 	location  uuid.UUID
 	locations *fakeLocations
+	advice    *fakeAdvice
 	svc       *app.LocationService
 }
 
@@ -73,7 +81,8 @@ func newLocationFixture() locationFixture {
 	hf := newHouseholdFixture()
 	f := locationFixture{householdFixture: hf, location: uuid.Must(uuid.NewV7()), locations: &fakeLocations{byID: map[uuid.UUID]domain.Location{}}}
 	f.locations.byID[f.location] = domain.Location{ID: f.location, HouseholdID: hf.household, LocationProfile: domain.LocationProfile{Name: "リビング", IsIndoor: true}}
-	f.svc = app.NewLocationService(f.locations, hf.authz)
+	f.advice = &fakeAdvice{}
+	f.svc = app.NewLocationService(f.locations, hf.authz, f.advice)
 	return f
 }
 

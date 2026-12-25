@@ -47,7 +47,7 @@ func TestWeather_IDAndTriggers(t *testing.T) {
 		t.Errorf("ID() = %q", w.ID())
 	}
 	// 日が変わったら保存済みの予報で作り直し（daily）、予報が変わったら作り直す（weather_updated）
-	if got := w.Triggers(); !slices.Equal(got, []advisor.Trigger{advisor.TriggerDaily, advisor.TriggerWeatherUpdated}) {
+	if got := w.Triggers(); !slices.Equal(got, []advisor.Trigger{advisor.TriggerDaily, advisor.TriggerWeatherUpdated, advisor.TriggerPlacementChanged}) {
 		t.Errorf("Triggers() = %v", got)
 	}
 }

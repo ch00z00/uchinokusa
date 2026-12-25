@@ -18,8 +18,10 @@ type Weather struct {
 
 func (Weather) ID() string { return WeatherAdvisorID }
 
-// Triggers は、日次（日が変わったら保存済みの予報で作り直す）と、予報の更新である。
-func (Weather) Triggers() []Trigger { return []Trigger{TriggerDaily, TriggerWeatherUpdated} }
+// Triggers は、日次（日が変わったら保存済みの予報で作り直す）と、予報の更新と、置き場所の変化（保存済みの予報で作り直す）である。
+func (Weather) Triggers() []Trigger {
+	return []Trigger{TriggerDaily, TriggerWeatherUpdated, TriggerPlacementChanged}
+}
 
 // Advise は、今日の予報から提案を作る。置き場所が未設定・予報がない・今日の予報がないときは、何も出さない（要件4-5）。
 // 規則の順は、設計の表の順にする。

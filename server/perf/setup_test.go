@@ -76,7 +76,7 @@ func newServer(t *testing.T, configure ...func(*ws.Hub)) *server {
 		Households:  app.NewHouseholdService(postgres.NewHouseholdRepository(pool), authz, nil),
 		Members:     app.NewMembershipService(postgres.NewMemberRepository(pool), authz),
 		Species:     app.NewSpeciesService(postgres.NewSpeciesRepository(pool)),
-		Locations:   app.NewLocationService(postgres.NewLocationRepository(pool), authz),
+		Locations:   app.NewLocationService(postgres.NewLocationRepository(pool), authz, suggestions),
 		Plants:      app.NewPlantService(plantRepo, authz, suggestions),
 		Tasks:       app.NewCareTaskService(taskRepo, authz, time.Now, suggestions),
 		Records:     app.NewCareRecordService(postgres.NewCareRecordRepository(pool), taskRepo, authz, time.Now),

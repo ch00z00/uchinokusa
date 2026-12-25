@@ -363,7 +363,8 @@ func TestSuggestionService_Evaluate(t *testing.T) {
 		}
 	})
 
-	for _, trigger := range []advisor.Trigger{advisor.TriggerDaily, advisor.TriggerWeatherUpdated} {
+	// 置き場所の変化でも、室内に戻した植物への今日の天気の助言（雨の日の水やりの見送りなど）を残さない
+	for _, trigger := range []advisor.Trigger{advisor.TriggerDaily, advisor.TriggerWeatherUpdated, advisor.TriggerPlacementChanged} {
 		t.Run(string(trigger)+"では、プロバイダが今回返さなかった、その植物への今日の提案を撤回する", func(t *testing.T) {
 			t.Parallel()
 			f := newSuggestionFixture()

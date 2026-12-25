@@ -24,6 +24,9 @@ const (
 	TriggerDaily          Trigger = "daily"            // 日次のジョブ
 	// TriggerWeatherUpdated は、世帯の地点の今日・明日の予報が変わった、または世帯の地点が決まったことである（weather-advice 要件7-8）。
 	TriggerWeatherUpdated Trigger = "weather_updated"
+	// TriggerPlacementChanged は、世帯の植物の置き場所か種類が変わったことである（植物の登録・変更・アーカイブ・削除、
+	// 置き場所の室内・屋外の変更・削除。weather-advice 要件11-5）。天気の助言と冬の警告を、保存済みの予報で作り直す。
+	TriggerPlacementChanged Trigger = "placement_changed"
 )
 
 // Subject は、提案の対象の植物と、その周りの情報である（要件19-1）。

@@ -17,8 +17,8 @@ func TestWinter_IDAndTriggers(t *testing.T) {
 	if w.ID() != "winter.v1" || w.ID() != advisor.WinterAdvisorID {
 		t.Errorf("ID() = %q", w.ID())
 	}
-	// 天気によらず、日が変わったら作り直す（置き場所の変化はタスク 8.6）
-	if got := w.Triggers(); !slices.Equal(got, []advisor.Trigger{advisor.TriggerDaily}) {
+	// 天気によらず、日が変わったら作り直す。屋外に移した・室内に戻したときも作り直す
+	if got := w.Triggers(); !slices.Equal(got, []advisor.Trigger{advisor.TriggerDaily, advisor.TriggerPlacementChanged}) {
 		t.Errorf("Triggers() = %v", got)
 	}
 }
