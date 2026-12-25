@@ -4,6 +4,7 @@ import {
   taskToForm,
   toCreateTaskRequest,
   editMinDueOn,
+  isTaskFormDirty,
   toUpdateTaskRequest,
   validateTaskForm,
   type TaskFormInput,
@@ -16,6 +17,15 @@ const form = (extra: Partial<TaskFormInput> = {}): TaskFormInput => ({
   interval: { value: '7', unit: 'day' },
   ...extra,
 });
+
+// 季節ごとの周期を開いたフォームの値（春だけ年間共通の 7日と違う）
+const seasonal = {
+  enabled: true,
+  spring: { value: '10', unit: 'day' as const },
+  summer: { value: '4', unit: 'day' as const },
+  autumn: { value: '7', unit: 'day' as const },
+  winter: { value: '2', unit: 'week' as const },
+};
 
 describe('validateTaskForm', () => {
   it('種類と周期があれば通る。前後の空白を除く', () => {
@@ -168,15 +178,36 @@ describe('toUpdateTaskRequest', () => {
     expect(toUpdateTaskRequest(form({ nextDueOn: '2026-11-28' }), initial).nextDueOn).toBe('2026-11-28');
   });
 
-  it('季節ごとの周期を開いていれば、基本の周期には春の周期を入れる', () => {
-    const seasonal = {
-      enabled: true,
-      spring: { value: '10', unit: 'day' as const },
-      summer: { value: '4', unit: 'day' as const },
-      autumn: { value: '7', unit: 'day' as const },
-      winter: { value: '2', unit: 'week' as const },
-    };
-    expect(toUpdateTaskRequest(form({ seasonal }), form()).interval).toEqual({ value: 10, unit: 'day' });
+  it('季節ごとの周期を開いていても、年間共通の周期が入っていれば、基本の周期にはそれを送る（季節ごとを切ったときに、春の周期が出ないように）', () => {
+    expect(toUpdateTaskRequest(form({ seasonal }), form()).interval).toEqual({ value: 7, unit: 'day' });
+  });
+
+  it('年間共通の周期が空・不正なら、基本の周期には春の周期を入れる（API が必須にしているため）', () => {
+    const empty = form({ seasonal, interval: { value: '', unit: 'day' } });
+    expect(toUpdateTaskRequest(empty, form()).interval).toEqual({ value: 10, unit: 'day' });
+  });
+});
+
+describe('isTaskFormDirty', () => {
+  it('年間共通のまま、季節ごとの周期の中身だけが違っても、変えていないとみなす（季節ごとに切り替えて戻しただけのとき）', () => {
+    const initial = form();
+    const toggledBack = form({ seasonal: { ...seasonal, enabled: false } });
+    expect(isTaskFormDirty(toggledBack, initial)).toBe(false);
+  });
+
+  it('季節ごとを選んだら、変えたとみなす', () => {
+    expect(isTaskFormDirty(form({ seasonal }), form())).toBe(true);
+  });
+
+  it('季節ごとのまま、季節の周期を変えたら、変えたとみなす', () => {
+    const initial = form({ seasonal });
+    expect(isTaskFormDirty(form({ seasonal: { ...seasonal, winter: { value: '3', unit: 'week' } } }), initial)).toBe(
+      true,
+    );
+  });
+
+  it('ほかの項目を変えたら、変えたとみなす', () => {
+    expect(isTaskFormDirty(form({ note: '霧吹きで' }), form())).toBe(true);
   });
 });
 

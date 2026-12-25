@@ -27,6 +27,7 @@ const serverErrorCodes: Record<ServerErrorCode, true> = {
   undo_expired: true,
   already_responded: true,
   suggestion_expired: true,
+  not_acceptable: true,
   owner_transfer_required: true,
   invitation_invalid: true,
   rate_limited: true,

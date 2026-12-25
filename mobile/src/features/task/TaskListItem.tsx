@@ -26,6 +26,7 @@ type Props = {
 /**
  * 植物の詳細のタスク（foundations.md の 5章の TaskListItem。PLANT-10、要件8-2）。
  * 左に作業の種類のアイコン、題名に作業の名前、補足に周期（季節ごとの周期なら「今：夏 4日ごと」）・次の予定日・実行条件。
+ * 行は ListCard の中に並べ、行の間を線で分ける（2026-12-25 にユーザーが指示。それまでは1件ずつのカード）。
  * 一時停止中ならバッジを出す。植え替えの予定日が向かない時期なら、注意の行を出す
  */
 export function TaskListItem({ task, caution, onPress, overdueDays = 0 }: Props) {
@@ -53,7 +54,6 @@ export function TaskListItem({ task, caution, onPress, overdueDays = 0 }: Props)
         ) : undefined
       }
       emphasized={overdueDays > 0}
-      card
       subtitle={task.conditionText ? `${summary}\n${task.conditionText}` : summary}
       footer={
         caution ? (

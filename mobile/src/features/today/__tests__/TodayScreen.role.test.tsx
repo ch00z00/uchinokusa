@@ -120,8 +120,9 @@ const withTasks: TodayList = {
   date: '2026-12-08',
   items: [item('T1', 'モンステラ'), item('T2', 'ポトス')],
   plantAdvice: [],
+  householdAdvice: [],
 };
-const empty: TodayList = { date: '2026-12-08', items: [], plantAdvice: [] };
+const empty: TodayList = { date: '2026-12-08', items: [], plantAdvice: [], householdAdvice: [] };
 
 beforeEach(() => {
   mockRole = 'editor';

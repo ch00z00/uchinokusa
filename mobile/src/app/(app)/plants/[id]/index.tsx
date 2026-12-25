@@ -8,6 +8,7 @@ import { errorMessageKey } from '@/api/errorMessage';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { headerRightIconButton } from '@/components/HeaderIconButton';
+import { ListCard } from '@/components/ListCard';
 import { ListRow } from '@/components/ListRow';
 import { useToast } from '@/components/Toast';
 import { can } from '@/features/household/permissions';
@@ -167,25 +168,30 @@ function Overview({ householdId, plant, canEdit }: { householdId: string; plant:
                 {t(canAddTask ? 'tasks.list.emptyEditor' : 'tasks.list.empty')}
               </AppText>
             )}
-            {tasks.data.map((task) => (
-              <TaskListItem
-                key={task.id}
-                task={task}
-                caution={cautionOf(task.id)}
-                // 今日やることと同じく、期限切れを示す（17.4）。アーカイブ中の植物のタスクは今日やることに出ないので示さない
-                overdueDays={archived ? 0 : overdueDays(task, today)}
-                // 編集（TASK-01）は編集者以上で、アーカイブ中でない植物だけ
-                onPress={
-                  canAddTask
-                    ? () =>
-                        router.push({
-                          pathname: '/plants/[id]/tasks/[taskId]',
-                          params: { id: plant.id, taskId: task.id },
-                        })
-                    : undefined
-                }
-              />
-            ))}
+            {/* お手入れは、設定のリストと同じく1枚のカードにまとめ、行の間を線で分ける（2026-12-25 にユーザーが指示） */}
+            {tasks.data.length > 0 && (
+              <ListCard>
+                {tasks.data.map((task) => (
+                  <TaskListItem
+                    key={task.id}
+                    task={task}
+                    caution={cautionOf(task.id)}
+                    // 今日やることと同じく、期限切れを示す（17.4）。アーカイブ中の植物のタスクは今日やることに出ないので示さない
+                    overdueDays={archived ? 0 : overdueDays(task, today)}
+                    // 編集（TASK-01）は編集者以上で、アーカイブ中でない植物だけ
+                    onPress={
+                      canAddTask
+                        ? () =>
+                            router.push({
+                              pathname: '/plants/[id]/tasks/[taskId]',
+                              params: { id: plant.id, taskId: task.id },
+                            })
+                        : undefined
+                    }
+                  />
+                ))}
+              </ListCard>
+            )}
             {canAddTask && (
               <ListRow
                 title={t('tasks.list.add')}

@@ -127,10 +127,24 @@ const toInterval = (interval: IntervalForm): IntervalInput => ({
 
 /**
  * 送る基本の周期。季節ごとに変えるときは、4つの季節がすべて入っていて基本の周期は計算に使われないが、
- * API が必須にしているので、春の周期を入れる
+ * API が必須にしている。年間共通の周期が入っていればそれを送り、あとで季節ごとを切ったときに元の周期に戻るようにする
+ * （春の周期を送っていたため、季節ごとを切ると春の周期が出ていた。2026-12-25）。空・不正なら春の周期を入れる
  */
 const toBaseInterval = (value: TaskFormInput): IntervalInput =>
-  toInterval(value.seasonal.enabled ? value.seasonal.spring : value.interval);
+  toInterval(
+    value.seasonal.enabled && intervalError(value.interval) !== undefined ? value.seasonal.spring : value.interval,
+  );
+
+/** 比べるときの形。年間共通のときは、季節ごとの周期の中身を除く（画面に出ず、保存もしないため） */
+const comparable = (input: TaskFormInput) =>
+  input.seasonal.enabled ? input : { ...input, seasonal: { enabled: false } };
+
+/**
+ * 開いたとき（`initial`）から入力を変えたか（FormHeader の破棄の確認に使う）。
+ * 季節ごとに切り替えると空の季節を埋めるので、年間共通に戻しただけなら変えていないとみなす
+ */
+export const isTaskFormDirty = (input: TaskFormInput, initial: TaskFormInput): boolean =>
+  JSON.stringify(comparable(input)) !== JSON.stringify(comparable(initial));
 
 const toSeasonal = (seasonal: TaskFormInput['seasonal']): components['schemas']['SeasonalIntervalsInput'] =>
   seasonal.enabled ? Object.fromEntries(seasons.map((s) => [s, toInterval(seasonal[s])])) : {};

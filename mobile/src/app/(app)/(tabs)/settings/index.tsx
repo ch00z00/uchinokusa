@@ -10,6 +10,7 @@ import { useSignOut } from '@/auth/useSignOut';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { IconCircle } from '@/components/IconCircle';
+import { ListCard } from '@/components/ListCard';
 import { ListRow } from '@/components/ListRow';
 import { ProfileSummary } from '@/components/ProfileSummary';
 import { useMe } from '@/features/account/useMe';
@@ -69,15 +70,7 @@ export default function SettingsScreen() {
         onPress={() => router.push('/settings/household')}
       />
       {/* アプリのカード（2026-11-29 にユーザーが決定）。通知設定は 18.2 で作るまで準備中 */}
-      <View
-        style={{
-          marginHorizontal: theme.space.lg,
-          borderRadius: theme.radius.lg,
-          borderWidth: theme.borderWidth.hairline,
-          borderColor: theme.color.border.subtle,
-          overflow: 'hidden',
-        }}
-      >
+      <ListCard>
         <ListRow
           leading={<RowIcon ios="bell" android="notifications" />}
           title={t('settings.notifications')}
@@ -106,7 +99,7 @@ export default function SettingsScreen() {
           title={t('settings.version')}
           detail={Constants.expoConfig?.version ?? ''}
         />
-      </View>
+      </ListCard>
       <View style={{ paddingHorizontal: theme.space.lg }}>
         <Button
           title={t('settings.signOut')}

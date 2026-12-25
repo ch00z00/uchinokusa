@@ -495,7 +495,10 @@ function groupingMenuOptions(
   };
 }
 
-/** 選択モードのヘッダー（TODAY-06）。左に「すべて選択」（全部選んでいれば「選択を解除」）、右に「キャンセル」 */
+/**
+ * 選択モードのヘッダー（TODAY-06）。左に「キャンセル」、右に「すべて選択」（全部選んでいれば「選択を解除」）。
+ * ほかのダイアログの ✕（左上）・✓（右上）とそろえる（2026-12-25 にユーザーが指示。それまでは左右が逆）
+ */
 function selectionHeaderOptions({
   allSelected,
   onToggleAll,
@@ -507,10 +510,10 @@ function selectionHeaderOptions({
   onCancel: () => void;
   t: TFunction;
 }) {
-  const left = (
+  const left = <HeaderTextButton title={t('today.select.cancel')} onPress={onCancel} />;
+  const right = (
     <HeaderTextButton title={t(allSelected ? 'today.select.none' : 'today.select.all')} onPress={onToggleAll} />
   );
-  const right = <HeaderTextButton title={t('today.select.cancel')} onPress={onCancel} />;
   return {
     headerLeft: () => left,
     unstable_headerLeftItems: () => [{ type: 'custom' as const, element: left, hidesSharedBackground: true }],

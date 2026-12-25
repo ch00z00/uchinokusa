@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView } from 'react-native';
 
 import { AppText } from '@/components/AppText';
-import { Button } from '@/components/Button';
 import { DateField } from '@/components/DateField';
+import { FormHeader } from '@/components/FormHeader';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import { taskTitle } from '@/features/task/taskText';
 import type { TodayItem } from '@/features/today/todayList';
@@ -53,7 +53,13 @@ function RecordForm({ householdId, item }: { householdId: string; item: TodayIte
         maximumDate={todayString}
         clearable={false}
       />
-      <Button title={t('today.record.submit')} onPress={() => void submit()} loading={flow.pending} />
+      {/* 閉じるのは左上の ✕、記録するのは右上の ✓（スキップと同じ。2026-12-25） */}
+      <FormHeader
+        saveLabel={t('today.record.submit')}
+        onSave={() => void submit()}
+        saveDisabled={flow.pending}
+        dirty={performedOn !== todayString}
+      />
     </ScrollView>
   );
 }

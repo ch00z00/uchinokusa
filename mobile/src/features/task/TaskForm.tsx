@@ -19,6 +19,7 @@ import { careKinds, seasons, type CareKind, type CareTaskDefault, type Season } 
 import {
   changeKind,
   isRecommendedCondition,
+  isTaskFormDirty,
   validateTaskForm,
   type TaskField,
   type TaskFieldError,
@@ -204,7 +205,7 @@ export function TaskForm(props: Props) {
         saveLabel={submitLabel}
         onSave={submit}
         saveDisabled={pending}
-        dirty={JSON.stringify(input) !== JSON.stringify(initial)}
+        dirty={isTaskFormDirty(input, initial)}
       />
     </View>
   );

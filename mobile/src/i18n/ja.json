@@ -85,7 +85,7 @@
     "missing": "このお手入れは、今日の一覧にありません。ほかの人が先に記録した可能性があります",
     "skip": {
       "title": "スキップ",
-      "lead": "{{plant}}の{{task}}を、今回はしないことにします。確認日に、また今日の一覧に出ます",
+      "lead": "{{plant}}の{{task}}を、今回はスキップします。確認日に、またホームのお手入れリストに表示されます。",
       "reason": "理由",
       "reasons": {
         "soil_wet": "土がまだ湿っている",
@@ -93,15 +93,10 @@
         "plant_weak": "株が弱っている",
         "other": "その他"
       },
-      "reasonText": "理由",
-      "reasonTextPlaceholder": "例：旅行で留守にする",
       "recheckOn": "次の確認日",
       "submit": "スキップする",
       "done": "スキップしました。次は {{date}} に確認します",
       "errors": {
-        "reasonText": {
-          "too_long": "200文字以内で入力してください"
-        },
         "recheckOn": {
           "past": "明日以降の日を選んでください"
         }
@@ -279,6 +274,7 @@
     "undo_expired": "この記録は、もう取り消せません",
     "already_responded": "この提案には、すでに回答しています",
     "suggestion_expired": "この提案は期限が過ぎました",
+    "not_acceptable": "この助言は採用できません。見送りを使ってください",
     "owner_transfer_required": "ほかのメンバーがいる世帯のオーナーです。先にオーナー権限を移してください",
     "invitation_invalid": "この招待は無効です。期限が切れたか、取り消されました",
     "rate_limited": "操作が多すぎます。少し待ってからお試しください",

@@ -5,9 +5,9 @@ import { Keyboard, ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
 import { FieldLabel } from '@/components/FieldLabel';
-import { Button } from '@/components/Button';
 import { DateField } from '@/components/DateField';
-import { FormField } from '@/components/FormField';
+import { FormHeader } from '@/components/FormHeader';
+import { ListCard } from '@/components/ListCard';
 import { ListRow } from '@/components/ListRow';
 import { useSelectedHousehold } from '@/features/household/SelectedHouseholdProvider';
 import { taskTitle } from '@/features/task/taskText';
@@ -38,7 +38,8 @@ function SkipForm({ householdId, item }: { householdId: string; item: TodayItem 
   tomorrowDate.setDate(tomorrowDate.getDate() + 1);
   const tomorrow = toDayString(tomorrowDate);
   // 天気の「今日は不要」の助言があるタスクなら、理由の初期値を「天気が悪い」にする（weather-advice 要件7-5）
-  const [form, setForm] = useState(() => ({ ...emptySkipForm(tomorrow), reason: skipReasonFor(item) }));
+  const [initial] = useState(() => ({ ...emptySkipForm(tomorrow), reason: skipReasonFor(item) }));
+  const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<SkipField, SkipFieldError>>>({});
 
   const submit = async () => {
@@ -63,29 +64,20 @@ function SkipForm({ householdId, item }: { householdId: string; item: TodayItem 
         <FieldLabel style={{ paddingHorizontal: theme.space.lg }}>
           {t('common.optional', { label: t('today.skip.reason') })}
         </FieldLabel>
-        <View>
+        {/* 理由は、設定のリストと同じく1枚のカードにまとめ、行の間を線で分ける（2026-12-25 にユーザーが指示） */}
+        <ListCard>
           {skipReasons.map((reason) => (
             <ListRow
               key={reason}
               title={t(`today.skip.reasons.${reason}`)}
               selected={form.reason === reason}
-              // もう一度押すと、選んだ理由を外す（理由は任意）
+              // もう一度押すと、選んだ理由を外す（理由は任意）。「その他」でも自由入力は聞かない（2026-12-25 にユーザーが決定）
               onPress={() => setForm({ ...form, reason: form.reason === reason ? '' : reason })}
             />
           ))}
-        </View>
+        </ListCard>
       </View>
-      <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.lg }}>
-        {form.reason === 'other' && (
-          <FormField
-            label={t('common.optional', { label: t('today.skip.reasonText') })}
-            placeholder={t('today.skip.reasonTextPlaceholder')}
-            value={form.reasonText}
-            onChangeText={(reasonText) => setForm({ ...form, reasonText })}
-            error={errors.reasonText ? t(`today.skip.errors.reasonText.${errors.reasonText as 'too_long'}`) : null}
-            returnKeyType="done"
-          />
-        )}
+      <View style={{ paddingHorizontal: theme.space.lg }}>
         <DateField
           label={t('today.skip.recheckOn')}
           value={form.recheckOn}
@@ -94,8 +86,14 @@ function SkipForm({ householdId, item }: { householdId: string; item: TodayItem 
           clearable={false}
           error={errors.recheckOn ? t(`today.skip.errors.recheckOn.${errors.recheckOn as 'past'}`) : null}
         />
-        <Button title={t('today.skip.submit')} onPress={() => void submit()} loading={flow.pending} />
       </View>
+      {/* 閉じるのは左上の ✕、スキップするのは右上の ✓（ほかのフォームと同じ。2026-12-25 にユーザーが指示） */}
+      <FormHeader
+        saveLabel={t('today.skip.submit')}
+        onSave={() => void submit()}
+        saveDisabled={flow.pending}
+        dirty={JSON.stringify(form) !== JSON.stringify(initial)}
+      />
     </ScrollView>
   );
 }
