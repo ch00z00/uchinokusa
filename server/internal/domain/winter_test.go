@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ch00z00/uchinokusa/server/internal/domain"
 )
@@ -43,5 +44,22 @@ func TestWinterSeason(t *testing.T) {
 				t.Errorf("WinterSeason() = %s〜%s (ok %v), want %s〜%s", start, end, ok, tt.start, tt.end)
 			}
 		})
+	}
+}
+
+// 世帯の応答の winterSeason は、世帯のタイムゾーンの今日で決める（日本時間の12月1日0時は、UTC ではまだ11月30日）。
+func TestHousehold_WinterSeasonAt(t *testing.T) {
+	t.Parallel()
+	tokyo := domain.Household{TimeZone: "Asia/Tokyo", Hemisphere: domain.HemisphereNorth}
+	dec1JST := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC) // 日本時間の 2026-12-01 00:00
+	if !tokyo.WinterSeasonAt(dec1JST) {
+		t.Error("Tokyo at 2026-12-01 00:00 JST: want winter")
+	}
+	if tokyo.WinterSeasonAt(dec1JST.Add(-time.Second)) {
+		t.Error("Tokyo at 2026-11-30 23:59:59 JST: want not winter")
+	}
+	south := domain.Household{TimeZone: "Asia/Tokyo", Hemisphere: domain.HemisphereSouth}
+	if south.WinterSeasonAt(dec1JST) || !south.WinterSeasonAt(time.Date(2026, 7, 1, 3, 0, 0, 0, time.UTC)) {
+		t.Error("southern household: want winter only in June to August")
 	}
 }

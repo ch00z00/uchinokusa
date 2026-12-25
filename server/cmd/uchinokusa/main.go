@@ -175,6 +175,8 @@ func newAdvisors() (*advisor.Registry, error) {
 		advisor.Repotting{},
 		// 天気の助言。日次のジョブと、予報の更新・地点が決まったときに呼ばれる。規則は起動時に Validate 済み（weather-advice）
 		advisor.Weather{Rules: advisor.DefaultWeatherRules},
+		// 冬の取り込みの警告。天気によらず、日次のジョブで呼ばれる（weather-advice 要件10）
+		advisor.Winter{},
 	)
 }
 

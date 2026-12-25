@@ -38,6 +38,8 @@ type Deps struct {
 	// Jobs と JobAuth は、定期ジョブの実行と、その呼び出し元の確認である（どちらかが nil なら /internal/jobs を登録しない）。
 	Jobs    JobRunner
 	JobAuth JobTokenVerifier
+	// Now は、応答に含める日付の判定（世帯の冬の期間など）に使う時計である（nil なら time.Now）。
+	Now func() time.Time
 	// AllowedOrigins は、ブラウザからの呼び出し（CORS）を許可するオリジンである（空なら何も許可しない）。
 	AllowedOrigins []string
 }
@@ -61,7 +63,11 @@ func NewRouter(d Deps) http.Handler {
 	// 招待の確認と参加は、招待コードの総当たりを防ぐため、利用者ごとに回数を制限する（要件20-3）。
 	// 10回まで続けて呼べ、6秒ごとに1回分回復する（1分に約10回）
 	invitationLimit := withRateLimit(newUserRateLimiter(rate.Every(6*time.Second), 10, time.Now), "GetInvitation", "AcceptInvitation")
-	strict := oapi.NewStrictHandlerWithOptions(&server{logger: logger, accounts: d.Accounts, households: d.Households, members: d.Members, invitations: d.Invitations, species: d.Species, locations: d.Locations, plants: d.Plants, tasks: d.Tasks, records: d.Records, today: d.Today, notes: d.Notes, calendar: d.Calendar, suggestions: d.Suggestions}, []oapi.StrictMiddlewareFunc{invitationLimit}, oapi.StrictHTTPServerOptions{
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	strict := oapi.NewStrictHandlerWithOptions(&server{logger: logger, now: now, accounts: d.Accounts, households: d.Households, members: d.Members, invitations: d.Invitations, species: d.Species, locations: d.Locations, plants: d.Plants, tasks: d.Tasks, records: d.Records, today: d.Today, notes: d.Notes, calendar: d.Calendar, suggestions: d.Suggestions}, []oapi.StrictMiddlewareFunc{invitationLimit}, oapi.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: onRequestError,
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			writeError(w, r, logger, err)

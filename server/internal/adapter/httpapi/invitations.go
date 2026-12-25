@@ -87,5 +87,5 @@ func (s *server) AcceptInvitation(ctx context.Context, req oapi.AcceptInvitation
 	if err != nil {
 		return nil, err
 	}
-	return oapi.AcceptInvitation200JSONResponse(toHousehold(h)), nil
+	return oapi.AcceptInvitation200JSONResponse(s.toHousehold(h)), nil
 }

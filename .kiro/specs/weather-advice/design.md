@@ -237,7 +237,7 @@ flowchart TD
 | 9.5 | 項目の追加だけ | `api/openapi.yaml` | — |
 | 9.6 | 日本語・i18n のキー | WeatherAdvisor（`messageKey`）、アプリ | — |
 | 6.1、6.5、6.6 | 寒さの助言（冬は室内で管理する種類だけ・冬の期間は出さない） | WeatherAdvisor（`cold_outdoor`）、WeatherRules（`ColdOutdoorC`）、植物マスタ（`winter_indoor`） | `advisor.Advisor` |
-| 10.1〜10.3 | 冬の期間の取り込みの警告 | WinterAdvisor、`domain.WinterSeason` | `TodayList.plantAdvice` |
+| 10.1〜10.3 | 冬の期間の取り込みの警告 | WinterAdvisor、`domain.WinterSeason` | `TodayList.householdAdvice` |
 | 10.4 | 植物マスタの「冬は室内で管理する」と出典 | `species.winter_indoor`、`db/seeds/species.yaml` | — |
 | 10.5、11.1、11.3 | 規則ごとに世帯に1件にまとめる | SuggestionService（まとめた助言）、`suggestion_targets` | `TodayList.householdAdvice` |
 | 10.6、10.7、11.2、11.4 | メンバーごとの非表示・この冬は再表示しない | SuggestionService、`advice_hides`、Authorizer（`ActionAdviceHide`） | `POST /suggestions/{sid}/dismiss` の `muteThisSeason`、`Suggestion.mutableForSeason` |
@@ -492,6 +492,8 @@ type WeatherAdvice interface {
   - 文言のキーは `winter.winter_indoor`、理由は `winter.winter_indoor.reason`（パラメーター `seasonStart`・`seasonEnd`、月の数字）。植物名は文言に入れず、アプリが対象の植物の一覧で示す
 - **冬の期間**（`domain.WinterSeason(today, hemisphere) (start, end civil.Date, ok bool)`）：北半球は12月1日〜2月末日（気象庁「時に関する用語」の「冬：12月から２月までの期間。」）、南半球は6月1日〜8月31日（北半球の定義を半年ずらしたもので、出典の値ではなく暦の読み替え）。世帯の半球は MVP の `Hemisphere` を使う
 - **冬の期間の寒さの規則**：WeatherAdvisor の `cold_outdoor` は、冬の期間は出さない（要件6-6）
+- **タスク 8.4 の作り**（2026-12-25）：`advisor.Winter`（`internal/advisor/winter.go`）。きっかけは `daily` だけ（`placement_changed` は 8.6 で足す）。`weather_updated` では呼ばれないので、予報の更新や世帯の地点の変化で冬の警告は撤回されない。屋外・種類の `WinterIndoor` が true・冬の期間、のすべてで、まとめの鍵 `winter:winter_indoor` の提案を返す。理由のパラメーターは `seasonStart`・`seasonEnd`（月の数字。北半球は 12 と 2、南半球は 6 と 8）。`cmd/uchinokusa` の `newAdvisors` に登録し、日次の助言のジョブ（世帯ごと）で呼ぶ。見送りは 8.2 のメンバーごとの非表示（今日まで）で、翌日は新しい1件になるので、また出る
+- **世帯の応答の winterSeason**（タスク 8.4）：`domain.Household.WinterSeasonAt(now)`（世帯のタイムゾーンの今日で `WinterSeason` を判定）。HTTP 層は `httpapi.Deps.Now`（未指定なら `time.Now`）の時計で、世帯の応答（一覧・作成・変更・招待の参加）を作るときに計算する。世帯の応答を返すサービスが複数あるので、サービスごとに時計を持たせず、応答を作るところで1か所にした
 - **タスク 8.3 の作り**（2026-12-25）：`domain.WinterSeason` は MVP の `SeasonOf`（北半球は12〜2月、南半球は6〜8月が冬）で冬かを決め、冬の最初と最後の日を返す（2月の末日は3月1日の前の日として、うるう年を暦に任せる。半球が未設定なら北半球）。`cold_outdoor` は、屋外・種類の `WinterIndoor` が true（nil と false は出さない）・今日の最低気温 < `ColdOutdoorC`・冬の期間ではない、のすべてで出す。まとめの鍵は `weather:cold_outdoor`。同じ日に暑さ・風と並ぶときは、設計の表の順（寒さ・暑さ・風）に返す。WeatherRules の `ColdMarginC`（使っていなかった余裕）は `ColdOutdoorC`（気温の範囲で検証）に置き換えた
 
 #### まとめた助言（`internal/app/suggestion.go`、2026-12-23 追加、要件11-1・11-3）

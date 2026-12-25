@@ -87,7 +87,8 @@ type householdBody struct {
 	Location         *struct {
 		Label string `json:"label"`
 	} `json:"location"`
-	CreatedAt string `json:"createdAt"`
+	WinterSeason *bool  `json:"winterSeason"`
+	CreatedAt    string `json:"createdAt"`
 }
 
 func TestCreateHousehold(t *testing.T) {
@@ -165,6 +166,41 @@ func TestHouseholdWeatherStatus(t *testing.T) {
 			}
 			if strings.Contains(rec.Body.String(), "139.6") {
 				t.Errorf("body contains the coordinates: %s", rec.Body.String())
+			}
+		})
+	}
+}
+
+// winterSeason は、応答を作るときの、世帯のタイムゾーンの今日が冬の期間かである（weather-advice 要件11-6）。
+// 招待に参加したときの世帯の応答にも入れる。
+func TestHouseholdWinterSeason(t *testing.T) {
+	t.Parallel()
+	logger := slog.New(logging.NewHandler(&bytes.Buffer{}, slog.LevelInfo))
+	dec1JST := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC) // 日本時間の 2026-12-01 00:00
+	south := testHousehold
+	south.Hemisphere = domain.HemisphereSouth
+	for _, tc := range []struct {
+		name            string
+		now             time.Time
+		north, southern bool
+	}{
+		{"日本時間の12月1日は、北半球の世帯だけ冬", dec1JST, true, false},
+		{"日本時間の11月30日の終わりは、どちらも冬ではない", dec1JST.Add(-time.Second), false, false},
+		{"7月は、南半球の世帯だけ冬", time.Date(2026, 7, 10, 0, 0, 0, 0, time.UTC), false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			router := httpapi.NewRouter(httpapi.Deps{Logger: logger, Verifier: fakeVerifier{}, Accounts: &fakeAccounts{},
+				Households:  &fakeHouseholdService{list: []domain.HouseholdWithRole{testHousehold, south}},
+				Invitations: &fakeInvitationService{},
+				Now:         func() time.Time { return tc.now }})
+			got := decode[struct{ Households []householdBody }](t, serve(t, router, http.MethodGet, "/v1/households", "Bearer "+validToken, "")).Households
+			if len(got) != 2 || got[0].WinterSeason == nil || *got[0].WinterSeason != tc.north || got[1].WinterSeason == nil || *got[1].WinterSeason != tc.southern {
+				t.Fatalf("households = %+v", got)
+			}
+			accepted := decode[householdBody](t, serve(t, router, http.MethodPost, "/v1/invitations/K7MP2QXA/accept", "Bearer "+validToken, ""))
+			if accepted.WinterSeason == nil || *accepted.WinterSeason != tc.north {
+				t.Errorf("accepted household winterSeason = %v, want %v", accepted.WinterSeason, tc.north)
 			}
 		})
 	}

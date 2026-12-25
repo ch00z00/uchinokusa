@@ -1028,6 +1028,11 @@ export interface components {
             weatherStatus: components["schemas"]["WeatherStatus"];
             /** @description 天気に使っている世帯の地点。`weatherStatus` が `active` のときだけある。メンバー全員に返す */
             location?: components["schemas"]["HouseholdLocation"];
+            /**
+             * @description 世帯のタイムゾーンの今日が、世帯の冬の期間か（weather-advice 要件10-2・11-6）。北半球は12〜2月、南半球は6〜8月。
+             *     アプリは、true のときに、冬は室内で管理する種類（`Species.winterIndoor`）を屋外の置き場所に移そうとしたら、保存の前に注意を出す
+             */
+            winterSeason: boolean;
             createdAt: components["schemas"]["DateTime"];
         };
         /**

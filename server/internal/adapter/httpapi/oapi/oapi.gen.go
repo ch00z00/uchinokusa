@@ -1003,6 +1003,10 @@ type Household struct {
 	//
 	// 値は今後も追加されうるため、アプリは知らない値のとき状態を出さない
 	WeatherStatus WeatherStatus `json:"weatherStatus"`
+
+	// WinterSeason 世帯のタイムゾーンの今日が、世帯の冬の期間か（weather-advice 要件10-2・11-6）。北半球は12〜2月、南半球は6〜8月。
+	// アプリは、true のときに、冬は室内で管理する種類（`Species.winterIndoor`）を屋外の置き場所に移そうとしたら、保存の前に注意を出す
+	WinterSeason bool `json:"winterSeason"`
 }
 
 // HouseholdAdvice まとめた助言と、その対象の植物（weather-advice 要件11-1）

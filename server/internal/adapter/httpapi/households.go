@@ -24,7 +24,7 @@ func (s *server) ListHouseholds(ctx context.Context, _ oapi.ListHouseholdsReques
 	}
 	out := make([]oapi.Household, 0, len(hs)) // 0件でも null ではなく [] にする
 	for _, h := range hs {
-		out = append(out, toHousehold(h))
+		out = append(out, s.toHousehold(h))
 	}
 	return oapi.ListHouseholds200JSONResponse{Households: out}, nil
 }
@@ -34,7 +34,7 @@ func (s *server) CreateHousehold(ctx context.Context, req oapi.CreateHouseholdRe
 	if err != nil {
 		return nil, err
 	}
-	return oapi.CreateHousehold201JSONResponse(toHousehold(h)), nil
+	return oapi.CreateHousehold201JSONResponse(s.toHousehold(h)), nil
 }
 
 func (s *server) UpdateHousehold(ctx context.Context, req oapi.UpdateHouseholdRequestObject) (oapi.UpdateHouseholdResponseObject, error) {
@@ -42,7 +42,7 @@ func (s *server) UpdateHousehold(ctx context.Context, req oapi.UpdateHouseholdRe
 	if err != nil {
 		return nil, err
 	}
-	return oapi.UpdateHousehold200JSONResponse(toHousehold(h)), nil
+	return oapi.UpdateHousehold200JSONResponse(s.toHousehold(h)), nil
 }
 
 func (s *server) DeleteHousehold(ctx context.Context, req oapi.DeleteHouseholdRequestObject) (oapi.DeleteHouseholdResponseObject, error) {
@@ -52,7 +52,8 @@ func (s *server) DeleteHousehold(ctx context.Context, req oapi.DeleteHouseholdRe
 	return oapi.DeleteHousehold204Response{}, nil
 }
 
-func toHousehold(h domain.HouseholdWithRole) oapi.Household {
+// toHousehold は、世帯の応答を作る。冬の期間かは、応答を作るときの時計で決める。
+func (s *server) toHousehold(h domain.HouseholdWithRole) oapi.Household {
 	out := oapi.Household{
 		Id:               h.ID,
 		Name:             h.Name,
@@ -62,6 +63,7 @@ func toHousehold(h domain.HouseholdWithRole) oapi.Household {
 		TimeZone:         h.TimeZone,
 		Hemisphere:       oapi.Hemisphere(h.Hemisphere),
 		WeatherStatus:    oapi.WeatherStatus(h.WeatherStatus),
+		WinterSeason:     h.WinterSeasonAt(s.now()),
 		CreatedAt:        h.CreatedAt.UTC(),
 	}
 	// 天気を使っているときだけ、地名を返す。地名は地域からつくり、座標は返さない（weather-advice 設計の判断2）

@@ -23,3 +23,9 @@ func WinterSeason(today civil.Date, h Hemisphere) (start, end civil.Date, ok boo
 	// 2月の末日は、3月1日の前の日（うるう年を暦に任せる）
 	return civil.Date{Year: year, Month: time.December, Day: 1}, civil.Date{Year: year + 1, Month: time.March, Day: 1}.AddDays(-1), true
 }
+
+// WinterSeasonAt は、世帯のタイムゾーンでの now の日が、世帯の冬の期間かを返す（世帯の応答の winterSeason、要件11-6）。
+func (h Household) WinterSeasonAt(now time.Time) bool {
+	_, _, ok := WinterSeason(TodayIn(now, h.TimeZone), h.Hemisphere)
+	return ok
+}
